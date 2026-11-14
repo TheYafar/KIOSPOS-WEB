@@ -174,6 +174,13 @@ public class MiNegocioController {
         if (req.metodosPago() != null && req.metodosPago().length() > 20_000) {
             throw new IllegalArgumentException("Configuración de formas de pago demasiado grande");
         }
+        if (req.tasaPublicacion() != null) {
+            String pub = req.tasaPublicacion().trim().toUpperCase();
+            if (!List.of("PUBLICADA", "FECHA_VALOR").contains(pub)) {
+                throw new IllegalArgumentException("Opción de tasa inválida");
+            }
+            n.setTasaPublicacion(pub);
+        }
         n.setTasaModo(modo);
         n.setTasaAjusteTipo(tipo);
         n.setTasaAjuste(ajuste);
@@ -204,18 +211,21 @@ public class MiNegocioController {
 
     private CajaConfig aCajaConfig(Negocio n) {
         return new CajaConfig(n.getMetodosPago(), n.getTasaModo(), n.getTasaAjusteTipo(), n.getTasaAjuste(),
-                n.getTasaManual(), tasaService.bcv(), tasaNegocioService.efectiva(n),
-                n.getComisionRecargaPct(), n.getComisionAvancePct());
+                n.getTasaManual(), tasaNegocioService.bcv(n), tasaNegocioService.efectiva(n),
+                n.getComisionRecargaPct(), n.getComisionAvancePct(), n.getTasaPublicacion(),
+                tasaService.desactualizada());
     }
 
     /** metodosPago: JSON opaco de la PWA (qué formas están activas + monedas extra). */
     public record CajaConfig(String metodosPago, String tasaModo, String ajusteTipo, BigDecimal ajuste,
                              BigDecimal tasaManual, Integer tasaBcv, BigDecimal tasaEfectiva,
-                             BigDecimal comisionRecargaPct, BigDecimal comisionAvancePct) {
+                             BigDecimal comisionRecargaPct, BigDecimal comisionAvancePct,
+                             String tasaPublicacion, boolean tasaDesactualizada) {
     }
 
     public record ActualizarCajaConfig(String metodosPago, String tasaModo, String ajusteTipo,
                                        BigDecimal ajuste, BigDecimal tasaManual,
-                                       BigDecimal comisionRecargaPct, BigDecimal comisionAvancePct) {
+                                       BigDecimal comisionRecargaPct, BigDecimal comisionAvancePct,
+                                       String tasaPublicacion) {
     }
 }

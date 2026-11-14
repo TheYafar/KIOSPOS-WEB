@@ -13,6 +13,18 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CajaService {
 
+    private com.kioskpos.web.auth.security.SesionVigenteService sesiones;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSesiones(com.kioskpos.web.auth.security.SesionVigenteService sesiones) {
+        this.sesiones = sesiones;
+    }
+
+    /** Que las sesiones abiertas del usuario/caja dejen de valer ya (sin esperar el caché). */
+    private void olvidarSesiones() {
+        if (sesiones != null) sesiones.olvidar();
+    }
+
     private final CajaRepository cajaRepository;
     private final CajaTokenRepository cajaTokenRepository;
     private final LocalRepository localRepository;
@@ -89,6 +101,7 @@ public class CajaService {
         caja.setActiva(false);
         cajaRepository.save(caja);
         cajaTokenRepository.deleteByCajaId(id);
+        olvidarSesiones();
     }
 
     private Long localPorDefecto(Long negocioId) {

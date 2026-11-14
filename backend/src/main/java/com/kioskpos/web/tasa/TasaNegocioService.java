@@ -25,9 +25,33 @@ public class TasaNegocioService {
     }
 
     public BigDecimal efectiva(Negocio n) {
+        return efectiva(n, alPublicarse(n));
+    }
+
+    /** ¿El negocio cobra con la tasa nueva apenas el BCV la publica? (si no, desde su fecha valor) */
+    public static boolean alPublicarse(Negocio n) {
+        return !"FECHA_VALOR".equals(n.getTasaPublicacion());
+    }
+
+    /** La tasa del negocio calculada sobre la BCV más nueva (true) o la que rige hoy (false). */
+    public BigDecimal efectiva(Negocio n, boolean bcvPublicada) {
         boolean fija = "MANUAL".equals(n.getTasaModo()) && n.getTasaManual() != null && n.getTasaManual().signum() > 0;
         return calcular(n.getTasaModo(), n.getTasaAjusteTipo(), n.getTasaAjuste(), n.getTasaManual(),
-                fija ? null : tasaService.bcv());
+                fija ? null : tasaService.bcv(bcvPublicada));
+    }
+
+    /** BCV (sin ajuste) con la que cobra este negocio. */
+    public Integer bcv(Negocio n) {
+        return tasaService.bcv(alPublicarse(n));
+    }
+
+    /**
+     * ¿Sirve la tasa que usó la caja? Vale la del negocio, y también la calculada con la otra BCV
+     * (la publicada o la vigente): así, el rato en que el BCV publica una nueva y la caja aún no
+     * la tomó, la venta no se rechaza.
+     */
+    public boolean aceptable(Negocio n, BigDecimal usada) {
+        return dentroDelMargen(usada, efectiva(n, true)) || dentroDelMargen(usada, efectiva(n, false));
     }
 
     /** Cálculo puro (para pruebas): mismo criterio que la pantalla de Configuración. */

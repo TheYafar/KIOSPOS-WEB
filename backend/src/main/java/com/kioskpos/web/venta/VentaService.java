@@ -264,7 +264,7 @@ public class VentaService {
         boolean enCola = !enVivo;
         if (enVivo) negocioRepository.findById(principal.negocioId()).ifPresent(n -> {
             BigDecimal delNegocio = tasaNegocioService.efectiva(n);
-            if (!TasaNegocioService.dentroDelMargen(tasa, delNegocio)) {
+            if (!tasaNegocioService.aceptable(n, tasa)) {
                 throw new IllegalArgumentException("La tasa usada (Bs " + tasa.stripTrailingZeros().toPlainString()
                         + ") no coincide con la del negocio (Bs " + delNegocio.stripTrailingZeros().toPlainString()
                         + "). Recarga la caja para tomar la tasa actual.");

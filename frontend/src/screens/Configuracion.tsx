@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { UIcono } from "../icons";
 import { putCajaConfig } from "../api";
 import { getSesion } from "../session";
-import { aServidor, aplicarDelServidor, bcvActualizada, getBcv, getConfig, setConfig, tasaEfectiva, type ConfigCaja, type MetodoExtra, type MetodoId, type TasaModo } from "../config";
+import { aServidor, aplicarDelServidor, bcvActualizada, diaCorto, getBcv, getInfoBcv, getConfig, setConfig, tasaEfectiva, type ConfigCaja, type MetodoExtra, type MetodoId, type TasaModo } from "../config";
 import { estadoConector, getImpresora, imprimirTicket, setImpresora } from "../conector";
 
 // Configuración del NEGOCIO: formas de pago activas y tasa del dólar con la que se cobra.
@@ -48,6 +48,7 @@ export function Configuracion() {
   const [nx, setNx] = useState<{ nombre: string; tipo: MetodoExtra["tipo"]; simbolo: string; tasa: string }>({ nombre: "", tipo: "USD", simbolo: "", tasa: "" });
   const bcv = getBcv();
   const bcvAt = bcvActualizada();
+  const info = getInfoBcv();
   const agregarExtra = () => {
     const nombre = nx.nombre.trim();
     if (!nombre) { setMsg("Escribe el nombre (ej. Zelle, Binance, Euros)"); return; }
@@ -154,6 +155,17 @@ export function Configuracion() {
               <button className={c.tasaModo === "manual" ? "on" : ""} onClick={() => modo("manual")}>Tasa fija</button>
             </div>
 
+            {c.tasaModo !== "manual" && (
+              <div className="cfg-pub">
+                <span className="lbl">¿Cuándo empiezas a cobrar con la tasa nueva?
+                  <small> El BCV publica en la tarde la tasa del siguiente día hábil.</small></span>
+                <div className="seg cfg-seg" role="group" aria-label="Cuándo usar la tasa nueva">
+                  <button className={c.publicacion !== "fecha_valor" ? "on" : ""} onClick={() => guardar({ ...c, publicacion: "publicada" })}>Apenas el BCV la publica</button>
+                  <button className={c.publicacion === "fecha_valor" ? "on" : ""} onClick={() => guardar({ ...c, publicacion: "fecha_valor" })}>Desde su fecha valor</button>
+                </div>
+                {info.fechaValor && <span className="hint">Tasa más nueva: fecha valor {diaCorto(info.fechaValor)}{info.fechaValorVigente && info.fechaValorVigente !== info.fechaValor ? " · la que rige hoy es del " + diaCorto(info.fechaValorVigente) : ""}.</span>}
+              </div>
+            )}
             {c.tasaModo === "ajuste" && (
               <div className="cfg-aj">
                 <label className="lbl">¿Cuánto le sumas a la BCV?

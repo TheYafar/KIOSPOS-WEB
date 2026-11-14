@@ -816,3 +816,26 @@ el alta/venta/login (try/catch + log).
   negocios existentes pasan al precio nuevo sin migración.
 - Pruebas: `e2e/ventas.spec.ts` (fuera de caja), `e2e/planes.spec.ts`, `SuscripcionPermisoTest`; verificado contra
   Postgres real (reembolso VES con forma y referencia, cuadre sin cambios, `/api/planes`).
+
+## 42. Tasa BCV directa del BCV + sesiones revocadas
+
+- **Tasa** (`tasa/TasaService`, V32 `tasas_bcv` global sin RLS por `fecha_valor`): fuente principal la página del BCV
+  (`kioskpos.tasa.url-bcv`, bloque `id="dolar"` + "Fecha Valor"), respaldo dolarapi (`kioskpos.tasa.url`, que cambia
+  recién en la fecha valor). El BCV no envía su certificado intermedio: `main()` activa
+  `com.sun.security.enableAIAcaIssuers` (Java lo baja del AIA y SIGUE verificando; nunca desactivar TLS). Revisa cada
+  `kioskpos.tasa.refresco-minutos` (15) en segundo plano; guarda en la base (sobrevive reinicios, histórico); ignora
+  saltos de más de 25% (`SALTO_MAXIMO_PCT`). `GET /api/tasa`: `bs` (publicada, más nueva), `bsVigente` (fecha valor ≤ hoy),
+  `fechaValor`, `fechaValorVigente`, `desactualizada` (sin respuesta 24 h o vigente de hace > 4 días).
+- **Cuándo usar la nueva** (V32 `negocios.tasa_publicacion` PUBLICADA | FECHA_VALOR, en `caja-config`): Configuración →
+  "Apenas el BCV la publica" (por defecto) / "Desde su fecha valor". `TasaNegocioService.aceptable` acepta la tasa de la
+  caja si coincide (±3%) con la calculada sobre la publicada O la vigente (no rechaza ventas al cambiar).
+- **Caja:** pide `/api/tasa` y `caja-config` cada 5 min; si el servidor rechaza una venta por tasa, la deja en cola
+  (se reenvía sola), recarga la config y muestra "La tasa del dólar cambió…"; pastilla ámbar + aviso si `desactualizada`.
+  `ops/monitor.sh` avisa por Telegram si la tasa está desactualizada.
+- **Sesiones revocadas** (`auth/security/SesionVigenteService`, en `JwtAuthFilter`): con tokens de 90 días, cada petición
+  revisa que el usuario siga activo con el mismo rol y que su caja no esté eliminada (caché 30 s, se limpia al borrar
+  usuario/caja) → 401.
+- **Pendiente:** verificar en producción que la lectura directa del BCV funciona (en el entorno de desarrollo la red no
+  llega al BCV; si falla, cae al respaldo como antes).
+- Pruebas: `TasaFuentesTest`, `e2e/tasa.spec.ts`; verificado contra Postgres real (tasa guardada y leída tras reinicio
+  sin red, opción FECHA_VALOR, cajero eliminado → 401).

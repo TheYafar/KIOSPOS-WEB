@@ -271,6 +271,14 @@ export async function sincronizar(): Promise<ResultadoSync> {
         const txt = await resp.text().catch(() => "");
         let motivo = txt.slice(0, 160);
         try { motivo = JSON.parse(txt)?.error || motivo; } catch { /* no es JSON */ }
+        if (/la tasa usada/i.test(motivo)) {
+          // La tasa cambió justo ahora: la venta ya se cobró con la de la caja. Se toma la tasa
+          // nueva para las siguientes y esta queda en cola (se reintenta sola, sin trabarse).
+          window.dispatchEvent(new Event("kp-config-recargar"));
+          window.dispatchEvent(new CustomEvent("kp-tasa-cambio", { detail: motivo }));
+          await marcar(venta.codigoUnico, { intentos: venta.intentos + 1, ultimoError: "La tasa cambió; se reenvía sola" });
+          continue;
+        }
         await marcar(venta.codigoUnico, { estado: "error", intentos: venta.intentos + 1, ultimoError: motivo || "Error " + resp.status });
         errores++;
       }
@@ -581,7 +589,7 @@ export async function adminRegistrarPago(negocioId: number, body: { monto: numbe
 export { getTasa, setTasa };
 
 // ---------- Tasa BCV (automática, la sirve el servidor) ----------
-export interface TasaBcv { bs: number | null; fuente: string; fechaFuente: string | null; actualizado: string | null; }
+export interface TasaBcv { bs: number | null; bsVigente?: number | null; fechaValor?: string | null; fechaValorVigente?: string | null; desactualizada?: boolean; fuente: string; fechaFuente: string | null; actualizado: string | null; }
 export async function tasaBcvServidor(): Promise<TasaBcv> { return parse(await fetch("/api/tasa")); }
 
 // ---------- Cuentas "a mano" guardadas en el servidor ----------

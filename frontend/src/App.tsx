@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { getCajaConfig, renovarPermiso, sincronizar, tasaBcvServidor } from "./api";
 import { cerrarSesion, getSesion, getTasa, setTasa, type Sesion } from "./session";
-import { aplicarDelServidor, getBcv, setBcv, tasaEfectiva } from "./config";
+import { aplicarDelServidor, aplicarTasa, getBcv, setBcv, tasaEfectiva, type RespuestaTasa } from "./config";
 import { Login } from "./screens/Login";
 import { Shell } from "./screens/Shell";
 import { SuperAdmin } from "./screens/SuperAdmin";
@@ -41,23 +41,32 @@ export function App() {
     let vivo = true;
     // Sin BCV del servidor todavía: la última tasa del equipo sirve de base para los ajustes.
     if (!getBcv()) { const t = Number(getTasa()); if (t > 0) setBcv(t, false); }
+    let ultima: RespuestaTasa | null = null;
     const sync = async () => {
       try {
         const t = await tasaBcvServidor();
-        if (vivo && t.bs) { setBcv(t.bs); setTasa(String(tasaEfectiva(t.bs))); setTick((x) => x + 1); }
+        if (!vivo || !t.bs) return;
+        ultima = t;
+        const b = aplicarTasa(t);
+        if (b > 0) setTasa(String(tasaEfectiva(b)));
+        setTick((x) => x + 1);
       } catch { /* sin conexión: se mantiene la última tasa */ }
     };
     sync();
-    const id = setInterval(sync, 60 * 60 * 1000);
+    // El servidor revisa el BCV cada 15 min; la caja le pregunta cada 5 (es una lectura liviana).
+    const id = setInterval(sync, 5 * 60 * 1000);
     window.addEventListener("online", sync);
-    // Si cambian la configuración (aumento/tasa manual), se recalcula al instante.
-    const onCfg = () => { const e = tasaEfectiva(getBcv()); if (e > 0) setTasa(String(e)); setTick((x) => x + 1); };
+    // Si cambian la configuración (aumento/tasa manual/cuándo usar la nueva), se recalcula al instante.
+    const onCfg = () => {
+      if (ultima) aplicarTasa(ultima);
+      const e = tasaEfectiva(getBcv()); if (e > 0) setTasa(String(e)); setTick((x) => x + 1);
+    };
     window.addEventListener("kp-config", onCfg);
     return () => { vivo = false; clearInterval(id); window.removeEventListener("online", sync); window.removeEventListener("kp-config", onCfg); };
   }, []);
 
   // Con sesión: la config de caja (formas de pago + tasa) la manda el servidor.
-  // Se trae al entrar, cada 15 min y al reconectar; sin internet queda la copia del equipo.
+  // Se trae al entrar, cada 5 min y al reconectar; sin internet queda la copia del equipo.
   useEffect(() => {
     if (!sesion || sesion.rol === "SUPER_ADMIN") return;
     let vivo = true;
@@ -68,7 +77,7 @@ export function App() {
       setTick((x) => x + 1);
     }).catch(() => { /* sin conexión: copia del equipo */ });
     traer();
-    const id = setInterval(traer, 15 * 60 * 1000);
+    const id = setInterval(traer, 5 * 60 * 1000);
     window.addEventListener("online", traer);
     window.addEventListener("kp-config-recargar", traer);
     return () => { vivo = false; clearInterval(id); window.removeEventListener("online", traer); window.removeEventListener("kp-config-recargar", traer); };

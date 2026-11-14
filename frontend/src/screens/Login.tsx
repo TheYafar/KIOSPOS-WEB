@@ -7,7 +7,7 @@ import { getCajaToken, getSesion, getTasa, setCajaToken, setSesion, setTasa, typ
 import { UIcono } from "../icons";
 import { TemaBtn } from "../TemaBtn";
 import { TamBtn } from "../TamBtn";
-import { setBcv, tasaEfectiva } from "../config";
+import { aplicarTasa, tasaEfectiva } from "../config";
 
 type Vista = "config" | "pin" | "dueno" | "admin" | "olvide" | "reset" | "registro";
 
@@ -69,7 +69,7 @@ export function Login({ onLogin }: { onLogin: (s: Sesion) => void }) {
 
   // Tasa BCV automática: prellenar con la del servidor (el cajero no la escribe).
   useEffect(() => {
-    tasaBcvServidor().then((t) => { if (t.bs) { setBcv(t.bs); const e = tasaEfectiva(t.bs); setTasa(String(e)); setTasaLocal(String(e)); } }).catch(() => { /* usa la última */ });
+    tasaBcvServidor().then((t) => { const b = t.bs ? aplicarTasa(t) : 0; if (b > 0) { const e = tasaEfectiva(b); setTasa(String(e)); setTasaLocal(String(e)); } }).catch(() => { /* usa la última */ });
   }, []);
 
   // Enlace de configuración: abrir .../#caja=TOKEN en el equipo lo precarga y abre la config.

@@ -3,7 +3,7 @@ import { getTasa, type Sesion } from "../session";
 import { turnoActual, type Situacion, type TurnoResumen } from "../api";
 import { cargarPlan, getPlan } from "../plan";
 import { TamBtn } from "../TamBtn";
-import { getBcv, metodoActivo } from "../config";
+import { diaCorto, getBcv, getInfoBcv, metodoActivo } from "../config";
 import { Configuracion } from "./Configuracion";
 import { PanelCierresPunto } from "./CierresPunto";
 import { Clientes } from "./Clientes";
@@ -70,6 +70,15 @@ export function Shell({ sesion, onSalir }: { sesion: Sesion; onSalir: () => void
   // Ventas cobradas que aún no llegan al servidor (sin internet o rechazadas).
   const cola = useCola();
   const [verCola, setVerCola] = useState(false);
+  // Aviso cuando el servidor rechazó una venta porque la tasa cambió (la caja ya tomó la nueva).
+  const [avisoTasa, setAvisoTasa] = useState(false);
+  useEffect(() => {
+    const on = () => { setAvisoTasa(true); };
+    window.addEventListener("kp-tasa-cambio", on);
+    return () => window.removeEventListener("kp-tasa-cambio", on);
+  }, []);
+  const infoBcv = getInfoBcv();
+  const tasaVieja = !!infoBcv.desactualizada;
   // Turno de la caja según el SERVIDOR: undefined = cargando, null = caja cerrada.
   const [turno, setTurno] = useState<TurnoResumen | null | undefined>(undefined);
   useEffect(() => {
@@ -149,7 +158,7 @@ export function Shell({ sesion, onSalir }: { sesion: Sesion; onSalir: () => void
               )}
               <ColaPill cola={cola} onClick={() => setVerCola(true)} />
               {!esCaja && <Campana onIr={(t, sub) => { setTab(t); if (sub) setTimeout(() => window.dispatchEvent(new CustomEvent("kp-sub-productos", { detail: sub })), 0); }} />}
-              <span className="hpill" title={getBcv() && String(getBcv()) !== getTasa() ? "BCV Bs " + getBcv() + " (con ajuste en Config.)" : "Tasa BCV automática"}><span className="t3">{getBcv() && String(getBcv()) !== getTasa() ? "Tasa" : "Tasa BCV"}</span><b className="t">Bs {getTasa()}</b></span>
+              <span className={"hpill" + (tasaVieja ? " tasa-vieja" : "")} aria-label="Tasa del dólar" title={(tasaVieja ? "No se ha podido actualizar la tasa del BCV. Revísala antes de cobrar. " : "") + (getBcv() && String(getBcv()) !== getTasa() ? "BCV Bs " + getBcv() + " (con ajuste en Config.)" : "Tasa BCV automática") + (infoBcv.fechaValor ? " · fecha valor " + diaCorto(infoBcv.fechaValor) : "")}>{tasaVieja && <b aria-hidden>!</b>}<span className="t3">{getBcv() && String(getBcv()) !== getTasa() ? "Tasa" : "Tasa BCV"}</span><b className="t">Bs {getTasa()}</b></span>
               <span className={"hpill" + (online ? " ok" : "")}>
                 <span className="dot" style={{ background: online ? "var(--ok)" : "var(--bad)" }} />
                 <b>{online ? "En línea" : "Sin conexión"}</b>
@@ -167,6 +176,17 @@ export function Shell({ sesion, onSalir }: { sesion: Sesion; onSalir: () => void
           {guia && <GuiaPanel tabs={tabs} actual={tab} esCaja={esCaja} onIr={setTab} onCerrar={() => setGuia(false)} />}
           {enDemo && <DemoBanner sesion={sesion} onSalir={onSalir} />}
           {plan && !enDemo && <AvisoPlan plan={plan} esCaja={esCaja} onPagar={irAPagar} />}
+          {avisoTasa && (
+            <div className="aviso-tasa" role="status">
+              <span>La tasa del dólar cambió a <b className="t">Bs {getTasa()}</b>. La caja ya la tomó: revisa el total antes de la próxima venta.</span>
+              <button className="btn sm" onClick={() => setAvisoTasa(false)}>Entendido</button>
+            </div>
+          )}
+          {tasaVieja && (
+            <div className="aviso-tasa vieja" role="status">
+              <span>No se ha podido actualizar la tasa del BCV{infoBcv.fechaValorVigente ? " (la última es del " + diaCorto(infoBcv.fechaValorVigente) + ")" : ""}. Confírmala antes de cobrar.</span>
+            </div>
+          )}
           {tab === "caja" && esCaja && <Caja />}
           {tab === "cuadre" && esCaja && <Cuadre />}
           {tab === "reportes" && <Reportes onIr={setTab} />}

@@ -17,8 +17,8 @@ export const productos = [
 ];
 
 /** Config de caja del negocio tal como la guarda el servidor (PUT /api/mi-negocio/caja-config). */
-export interface CajaCfg { metodosPago: string | null; tasaModo: string; ajusteTipo: string; ajuste: number; tasaManual: number; comisionRecargaPct?: number; comisionAvancePct?: number; }
-export interface Estado { turnoAbierto: boolean; abrirFalla?: boolean; venta?: any; cierre?: any; tasa?: number | null; cajaConfig?: CajaCfg; puts?: CajaCfg[];
+export interface CajaCfg { metodosPago: string | null; tasaModo: string; ajusteTipo: string; ajuste: number; tasaManual: number; comisionRecargaPct?: number; comisionAvancePct?: number; tasaPublicacion?: string; }
+export interface Estado { turnoAbierto: boolean; abrirFalla?: boolean; venta?: any; cierre?: any; tasa?: number | null; tasaVigente?: number; tasaVieja?: boolean; cajaConfig?: CajaCfg; puts?: CajaCfg[];
   movs?: any[]; clientes?: any[]; abonos?: any[]; nuevoCliente?: any;
   anulada?: any; devuelta?: any; compra?: any; descuento?: any; fiado?: any; producto?: any; categoria?: any; nomina?: any;
   ventaFalla?: string; turnoDesde?: string; nominaHist?: any[]; nominaAnulada?: any;
@@ -165,7 +165,8 @@ export async function preparar(page: Page, st: Estado, local: Record<string, unk
     if (/\/api\/inventario\/productos$/.test(u) && m === "DELETE") { st.inventarioVaciado = true; return r.fulfill({ json: { borrados: productos.length } }); }
     if (u.includes("/api/inventario/productos") && (m === "POST" || m === "PUT")) { st.producto = { metodo: m, ...JSON.parse(r.request().postData() || "{}") }; return r.fulfill({ json: productos[0] }); }
     if (u.includes("/api/inventario")) return r.fulfill({ json: productos });
-    if (u.includes("/api/tasa")) return r.fulfill({ json: { bs: st.tasa === undefined ? 900 : st.tasa } });
+    if (u.includes("/api/tasa")) return r.fulfill({ json: { bs: st.tasa === undefined ? 900 : st.tasa, bsVigente: st.tasaVigente ?? (st.tasa === undefined ? 900 : st.tasa),
+      fechaValor: "2026-11-16", fechaValorVigente: st.tasaVigente ? "2026-11-13" : "2026-11-16", desactualizada: !!st.tasaVieja } });
     const res = { ...resumen, fechaApertura: st.turnoDesde ?? new Date().toISOString() };
     if (u.includes("/api/cuadre/actual")) return st.turnoAbierto ? r.fulfill({ json: res }) : r.fulfill({ status: 204, body: "" });
     if (u.includes("/api/cuadre/abrir")) { const ya = st.turnoAbierto; st.turnoAbierto = true; return st.abrirFalla && ya ? r.fulfill({ status: 409, json: { error: "Esta caja ya tiene un turno abierto" } }) : r.fulfill({ json: resumen }); }
@@ -261,8 +262,9 @@ export async function preparar(page: Page, st: Estado, local: Record<string, unk
     if (u.includes("/api/mi-negocio/caja-config")) {
       if (m === "PUT") { st.cajaConfig = JSON.parse(r.request().postData() || "{}"); (st.puts ??= []).push(st.cajaConfig!); }
       const c = { comisionRecargaPct: 20, comisionAvancePct: 10, ...(st.cajaConfig ?? { metodosPago: null, tasaModo: "BCV", ajusteTipo: "PCT", ajuste: 0, tasaManual: 0 }) };
-      const bcv = st.tasa === undefined ? 900 : st.tasa;
-      return r.fulfill({ json: { ...c, tasaBcv: bcv, tasaEfectiva: efectiva(c, bcv) } });
+      const pub = st.tasa === undefined ? 900 : st.tasa;
+      const bcv = c.tasaPublicacion === "FECHA_VALOR" && st.tasaVigente ? st.tasaVigente : pub;
+      return r.fulfill({ json: { tasaPublicacion: "PUBLICADA", ...c, tasaBcv: bcv, tasaEfectiva: efectiva(c, bcv), tasaDesactualizada: !!st.tasaVieja } });
     }
     if (u.includes("/api/mi-negocio/config")) return r.fulfill({ json: { nombre: "Bodega", telefono: null, direccion: null, cajasContratadas: 1, horariosCierre: null } });
     if (u.includes("/api/planes")) return r.fulfill({ json: planesDemo });

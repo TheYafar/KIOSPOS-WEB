@@ -52,6 +52,12 @@ if [ -n "${DOMAIN:-}" ]; then
   fi
 fi
 
+# 6) Tasa BCV al día (ni el BCV ni el respaldo responden hace 24 h, o la tasa es de hace días).
+TASA_URL="${URL%/actuator/health}/api/tasa"
+if curl -fsS -m 10 "$TASA_URL" 2>/dev/null | grep -q '"desactualizada":true'; then
+  problemas+=("la tasa BCV no se ha podido actualizar (revisa /api/tasa y el log del backend)")
+fi
+
 # Avisar solo cuando cambia el estado.
 anterior=$(cat "$ESTADO_DIR/estado" 2>/dev/null || echo "OK")
 if [ ${#problemas[@]} -gt 0 ]; then

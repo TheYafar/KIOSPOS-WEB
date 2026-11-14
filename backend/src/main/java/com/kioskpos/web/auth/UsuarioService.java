@@ -16,6 +16,18 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class UsuarioService {
 
+    private com.kioskpos.web.auth.security.SesionVigenteService sesiones;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSesiones(com.kioskpos.web.auth.security.SesionVigenteService sesiones) {
+        this.sesiones = sesiones;
+    }
+
+    /** Que las sesiones abiertas del usuario/caja dejen de valer ya (sin esperar el caché). */
+    private void olvidarSesiones() {
+        if (sesiones != null) sesiones.olvidar();
+    }
+
     private final UsuarioRepository usuarioRepository;
     private final CuentaLoginRepository cuentaLoginRepository;
     private final PasswordEncoder passwordEncoder;
@@ -142,6 +154,7 @@ public class UsuarioService {
         }
         usuario.setActivo(false);
         usuarioRepository.save(usuario);
+        olvidarSesiones();
     }
 
     /**

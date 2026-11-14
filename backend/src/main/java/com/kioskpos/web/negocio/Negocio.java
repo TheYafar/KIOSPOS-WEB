@@ -90,6 +90,10 @@ public class Negocio {
     @Column(name = "tasa_manual", nullable = false, precision = 14, scale = 2)
     private java.math.BigDecimal tasaManual = java.math.BigDecimal.ZERO;
 
+    /** PUBLICADA: cobra con la tasa nueva apenas el BCV la publica; FECHA_VALOR: desde el día que rige. */
+    @Column(name = "tasa_publicacion", nullable = false, length = 12)
+    private String tasaPublicacion = "PUBLICADA";
+
     @Column(name = "created_at", insertable = false, updatable = false)
     private Instant createdAt;
 

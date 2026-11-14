@@ -26,9 +26,11 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
+    private final SesionVigenteService sesiones;
 
-    public JwtAuthFilter(JwtService jwtService) {
+    public JwtAuthFilter(JwtService jwtService, SesionVigenteService sesiones) {
         this.jwtService = jwtService;
+        this.sesiones = sesiones;
     }
 
     @Override
@@ -41,13 +43,21 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         if (header != null && header.startsWith("Bearer ")) {
             try {
                 KioskPrincipal p = jwtService.validar(header.substring(7));
+                NegocioContext.set(p.negocioId());
+                contextSet = true;
+                // Token válido pero el usuario fue eliminado/desactivado (o su caja): sin sesión -> 401.
+                if (sesiones != null && !sesiones.vigente(p)) {
+                    throw new IllegalStateException("sesión revocada");
+                }
                 var auth = new UsernamePasswordAuthenticationToken(
                         p, null, List.of(new SimpleGrantedAuthority("ROLE_" + p.rol().name())));
                 SecurityContextHolder.getContext().setAuthentication(auth);
-                NegocioContext.set(p.negocioId());
-                contextSet = true;
             } catch (Exception e) {
                 SecurityContextHolder.clearContext();
+                if (contextSet) {
+                    NegocioContext.clear();
+                    contextSet = false;
+                }
             }
         }
         try {
