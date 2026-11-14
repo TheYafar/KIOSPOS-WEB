@@ -493,8 +493,7 @@ el alta/venta/login (try/catch + log).
 - **Límites:** no más cajas que `cajas_contratadas`; fiado bloquea la fila del cliente (sin pasar el límite con dos
   ventas a la vez); devolver "como pagó" en partes cierra exacto (sin céntimos sueltos).
 - Pruebas: `CompraDevolucionTest` (backend) y `e2e/naranja.spec.ts`.
-- **Pendiente (rojo de la auditoría):** dueño de turno/movimiento al cerrar/anular, token de usuario
-  desactivado, acceso del cajero a reportes por API.
+- **Rojo de la auditoría:** resuelto en §42 (token de usuario desactivado) y §43 (turno de otra caja, reportes).
 
 ## 25. Lo que faltaba ("amarillo" de la auditoría) + Sección 6
 
@@ -839,3 +838,22 @@ el alta/venta/login (try/catch + log).
   llega al BCV; si falla, cae al respaldo como antes).
 - Pruebas: `TasaFuentesTest`, `e2e/tasa.spec.ts`; verificado contra Postgres real (tasa guardada y leída tras reinicio
   sin red, opción FECHA_VALOR, cajero eliminado → 401).
+
+## 43. Seguridad de la caja: turnos ajenos, reportes y ventas sin internet
+
+- **Turno de otra caja:** `CuadreService.exigirTurnoDe/exigirCajaDe` en `CuadreController` (ver, movimientos, cerrar) y
+  `MovimientoCajaService.anular(id, principal)`: una caja solo toca SUS turnos (403 "Ese turno es de otra caja"); el
+  dueño/encargado (sin caja) cualquiera de su negocio; un cajero sin caja, ninguno. `ApiExceptionHandler` mapea
+  `AccessDeniedException` → 403 con mensaje.
+- **Reportes** (`/api/reportes/**`): solo DUENO/ENCARGADO/SOPORTE (el cajero no ve la ganancia por API).
+- **Bug:** un 403 de Spring Security llegaba como **401** (la página `/error` no era pública) y la PWA cerraba la sesión
+  del cajero; `/error` ahora es `permitAll`.
+- **Ventas sin internet** (V33 `ventas.revisar` + `revisada`): siguen aceptándose (ya se cobraron), pero se anota lo raro:
+  precio de la caja MENOR al del catálogo, tasa que no coincide con ninguna BCV de esos días
+  (`TasaNegocioService.aceptableEnCola`, histórico `tasas_bcv` de −4 a +1 días), sin stock, o llegó ≥ 2 días después.
+  Salen en la **campanita** del dueño ("Ventas sin internet para revisar", `GET /api/avisos` → `ventas`) con
+  **Ya la revisé** (`POST /api/ventas/{id}/revisada`, solo dueño/encargado) y como "⚠ Revisar" en Ventas (no al cajero).
+- **Aprendido:** las consultas declaradas en un repositorio NO abren transacción solas; sin transacción RLS no recibe el
+  negocio y devuelve vacío. `AvisoController.avisos` lleva `@Transactional(readOnly = true)`.
+- Pruebas: `TurnoDeOtraCajaTest`, `CompraDevolucionTest` (marca de la venta de cola), `e2e/revisar.spec.ts`; verificado
+  contra Postgres real (cajero → reportes 403, Luis en Caja 2 no ve ni cierra el turno de Ana, venta de cola marcada y revisada).

@@ -83,7 +83,8 @@ export function Ventas() {
             <button key={v.id} className={"card vt-row press" + (v.estado === "ANULADA" ? " anulada" : "")} onClick={() => setAbierta(v.id)}>
               <span className="vt-n t">#{v.numeroFactura}</span>
               <span className="vt-tx"><b>{v.productos || v.items + " producto(s)"}</b>
-                <small>{buscando != null ? new Date(v.fechaHora).toLocaleDateString("es-VE", { day: "numeric", month: "short" }) + " · " : ""}{new Date(v.fechaHora).toLocaleTimeString("es-VE", { hour: "numeric", minute: "2-digit" })} · {v.pagos.split(",").filter(Boolean).map((m) => NOMBRE[m] || m).join(" + ")}</small></span>
+                <small>{buscando != null ? new Date(v.fechaHora).toLocaleDateString("es-VE", { day: "numeric", month: "short" }) + " · " : ""}{new Date(v.fechaHora).toLocaleTimeString("es-VE", { hour: "numeric", minute: "2-digit" })} · {v.pagos.split(",").filter(Boolean).map((m) => NOMBRE[m] || m).join(" + ")}</small>
+                {v.revisar && !v.revisada && getSesion()?.rol !== "CAJERO" && <small className="vt-revisar" title={v.revisar}>⚠ Revisar: {v.revisar.replace(/^Venta sin internet: /, "")}</small>}</span>
               <span className="vt-m">
                 <b className="t">{usd(v.totalUsd)}</b>
                 {v.estado === "ANULADA" ? <span className="pill late">Anulada</span> : v.devueltoUsd > 0 ? <span className="pill soon">Devuelto {usd(v.devueltoUsd)}</span> : <small className="t">{bs(v.totalBs)}</small>}

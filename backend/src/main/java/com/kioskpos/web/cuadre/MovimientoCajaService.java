@@ -142,7 +142,16 @@ public class MovimientoCajaService {
     /** Anula un movimiento mal cargado (solo mientras su turno siga abierto). */
     @Transactional
     public MovimientoCaja anular(Long id) {
+        return anular(id, null);
+    }
+
+    /** Igual, pero una caja solo anula los movimientos de SU turno. */
+    @Transactional
+    public MovimientoCaja anular(Long id, com.kioskpos.web.auth.security.KioskPrincipal p) {
         MovimientoCaja m = repo.findById(id).orElseThrow(() -> new IllegalArgumentException("Movimiento no encontrado"));
+        if (p != null) {
+            CuadreService.exigirCajaDe(m.getCajaId(), p);
+        }
         if (m.getVentaId() != null) {
             throw new IllegalStateException("Ese avance se cobró en una venta: anula la venta en “Ventas”");
         }

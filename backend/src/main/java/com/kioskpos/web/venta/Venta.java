@@ -62,6 +62,14 @@ public class Venta {
     @Column(name = "fecha_hora", nullable = false)
     private Instant fechaHora = Instant.now();
 
+    /** Motivos para que el dueño revise una venta que llegó de la cola sin internet (null = nada raro). */
+    @Column(name = "revisar", length = 400)
+    private String revisar;
+
+    /** El dueño ya la revisó (sale de los avisos). */
+    @Column(name = "revisada", nullable = false)
+    private boolean revisada = false;
+
     @Column(name = "tasa_bcv", nullable = false, precision = 14, scale = 4)
     private BigDecimal tasaBcv;
 

@@ -28,7 +28,7 @@ export interface Estado { turnoAbierto: boolean; abrirFalla?: boolean; venta?: a
   bloques?: any[]; bloquesPut?: { productoId: number; lista: any[] }; puntos?: any[];
   usuarios?: any[]; cajasLista?: any[]; usuarioBorrado?: number; usuarioEditado?: any; usuarioCreado?: any; cajaBorrada?: number; cajaEditada?: any;
   csvImport?: string; productoBorrado?: number; inventarioVaciado?: boolean;
-  compraAbonos?: any[]; compraFotos?: any[]; compraVence?: any; compraPagada?: boolean; avisos?: any;
+  compraAbonos?: any[]; compraFotos?: any[]; compraVence?: any; compraPagada?: boolean; avisos?: any; revisadas?: number[];
   registro?: any; registroFalla?: string; cajaCreada?: any;
   cierresCaja?: any[]; opciones?: any; demoCreada?: boolean; recuperacion?: any; recuperacionFalla?: string; codigoGenerado?: boolean; }
 
@@ -256,6 +256,7 @@ export async function preparar(page: Page, st: Estado, local: Record<string, unk
         fotos: st.compraFotos ?? [], saldoUsd: st.compraPagada ? 0 : saldo } });
     }
     if (u.includes("/api/compras")) return r.fulfill({ json: [{ compra: { id: 8, proveedorId: 3, numeroFactura: "A-77", fecha: "2026-11-09", totalUsd: 40, pagadoUsd: 0, vence: "2026-11-20", tasa: 900, pagada: false, estado: "REGISTRADA", nota: null }, proveedor: "Distribuidora Polar", detalles: [], abonos: [], fotos: [], saldoUsd: 40 }] });
+    if (/\/api\/ventas\/\d+\/revisada/.test(u) && m === "POST") { (st.revisadas ??= []).push(Number(u.match(/ventas\/(\d+)\/revisada/)![1])); if (st.avisos) st.avisos.ventas = []; return r.fulfill({ status: 200, body: "" }); }
     if (u.includes("/api/avisos")) return r.fulfill({ json: st.avisos ?? { pagos: [{ compraId: 8, proveedor: "Distribuidora Polar", numeroFactura: "A-77", fecha: "2026-11-09", vence: "2026-11-20", saldoUsd: 40, vencida: false, diasPara: 7 }], stock: [{ productoId: 1, nombre: "Harina PAN", stock: 0, minimo: 5, unidad: "UND", agotado: true }], pagosVencidos: 0, agotados: 1, bajos: 0 } });
     if (u.includes("/api/ventas") && m === "POST" && st.ventaFalla) return r.fulfill({ status: 409, json: { error: st.ventaFalla } });
     if (u.includes("/api/ventas") && m === "POST") { st.venta = JSON.parse(r.request().postData() || "{}"); return r.fulfill({ json: { id: 99, numeroFactura: 1 } }); }

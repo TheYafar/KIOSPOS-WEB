@@ -38,7 +38,9 @@ public class CuadreController {
     }
 
     @GetMapping("/turnos/{id}/movimientos")
-    public java.util.List<com.kioskpos.web.cuadre.MovimientoCaja> movimientos(@PathVariable Long id) {
+    public java.util.List<com.kioskpos.web.cuadre.MovimientoCaja> movimientos(@AuthenticationPrincipal KioskPrincipal principal,
+                                                                         @PathVariable Long id) {
+        cuadreService.exigirTurnoDe(id, principal);
         return movimientoCajaService.delTurno(id);
     }
 
@@ -46,7 +48,7 @@ public class CuadreController {
     public com.kioskpos.web.cuadre.MovimientoCaja anularMovimiento(@AuthenticationPrincipal KioskPrincipal principal,
                                                                   @PathVariable Long id) {
         exigirCaja(principal);
-        return movimientoCajaService.anular(id);
+        return movimientoCajaService.anular(id, principal);
     }
 
     /** Apertura de turno con el fondo (base) de la gaveta. */
@@ -70,13 +72,16 @@ public class CuadreController {
 
     /** Resumen vivo del turno (lo esperado en gaveta hasta ahora). */
     @GetMapping("/turnos/{id}")
-    public CuadreService.Resumen resumen(@PathVariable Long id) {
+    public CuadreService.Resumen resumen(@AuthenticationPrincipal KioskPrincipal principal, @PathVariable Long id) {
+        cuadreService.exigirTurnoDe(id, principal);
         return cuadreService.resumen(id);
     }
 
     /** Cierre simple: se cuenta el efectivo y se compara con lo esperado. */
     @PostMapping("/turnos/{id}/cerrar")
-    public CuadreService.Resumen cerrar(@PathVariable Long id, @RequestBody CerrarRequest req) {
+    public CuadreService.Resumen cerrar(@AuthenticationPrincipal KioskPrincipal principal,
+                                        @PathVariable Long id, @RequestBody CerrarRequest req) {
+        cuadreService.exigirTurnoDe(id, principal);
         return cuadreService.cerrarSimple(id, req.declaradoUsd(), req.declaradoBs(),
                 req.arqueoDetalle(), req.observaciones());
     }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { avisos, type Avisos } from "../api";
+import { avisos, marcarVentaRevisada, type Avisos } from "../api";
 import { UIcono } from "../icons";
 
 const usd = (n: number) => "$ " + Number(n || 0).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -19,7 +19,7 @@ function cuandoVence(v: string | null, dias: number | null, vencida: boolean): s
 export function Campana({ onIr }: { onIr: (tab: string, sub?: "inv" | "compras") => void }) {
   const [a, setA] = useState<Avisos | null>(null);
   const [abierto, setAbierto] = useState(false);
-  const [filtro, setFiltro] = useState<"todo" | "pagos" | "stock">("todo");
+  const [filtro, setFiltro] = useState<"todo" | "pagos" | "stock" | "ventas">("todo");
   const ref = useRef<HTMLDivElement>(null);
 
   const cargar = () => avisos().then(setA).catch(() => {});
@@ -43,10 +43,13 @@ export function Campana({ onIr }: { onIr: (tab: string, sub?: "inv" | "compras")
 
   const nPagos = a?.pagos.length ?? 0;
   const nStock = a?.stock.length ?? 0;
-  const total = nPagos + nStock;
-  const urgente = (a?.pagosVencidos ?? 0) + (a?.agotados ?? 0);
-  const verPagos = filtro !== "stock";
-  const verStock = filtro !== "pagos";
+  const nVentas = a?.ventas?.length ?? 0;
+  const total = nPagos + nStock + nVentas;
+  const urgente = (a?.pagosVencidos ?? 0) + (a?.agotados ?? 0) + nVentas;
+  const verPagos = filtro === "todo" || filtro === "pagos";
+  const verStock = filtro === "todo" || filtro === "stock";
+  const verVentas = filtro === "todo" || filtro === "ventas";
+  const revisada = (id: number) => marcarVentaRevisada(id).then(cargar).catch(() => {});
   const ir = (tab: string, sub?: "inv" | "compras") => { setAbierto(false); onIr(tab, sub); };
 
   return (
@@ -63,10 +66,24 @@ export function Campana({ onIr }: { onIr: (tab: string, sub?: "inv" | "compras")
             <button role="tab" aria-selected={filtro === "todo"} className={filtro === "todo" ? "on" : ""} onClick={() => setFiltro("todo")}>Todo{total ? " · " + total : ""}</button>
             <button role="tab" aria-selected={filtro === "pagos"} className={filtro === "pagos" ? "on" : ""} onClick={() => setFiltro("pagos")}>Pagos{nPagos ? " · " + nPagos : ""}</button>
             <button role="tab" aria-selected={filtro === "stock"} className={filtro === "stock" ? "on" : ""} onClick={() => setFiltro("stock")}>Stock{nStock ? " · " + nStock : ""}</button>
+            {nVentas > 0 && <button role="tab" aria-selected={filtro === "ventas"} className={filtro === "ventas" ? "on" : ""} onClick={() => setFiltro("ventas")}>Ventas · {nVentas}</button>}
           </div>
           <div className="avisos-body">
             {!a && <p className="hint" style={{ padding: "16px 2px" }}>Cargando…</p>}
-            {a && total === 0 && <div className="avisos-vacio"><UIcono k="check" sw={2.2} /><b>Todo en orden</b><span>No hay pagos pendientes ni productos bajo stock.</span></div>}
+            {a && total === 0 && <div className="avisos-vacio"><UIcono k="check" sw={2.2} /><b>Todo en orden</b><span>No hay pagos pendientes, productos bajo stock ni ventas por revisar.</span></div>}
+            {a && verVentas && nVentas > 0 && (
+              <div className="avisos-grupo">
+                <div className="avisos-gh"><UIcono k="alert" sw={1.9} /><b>Ventas sin internet para revisar</b></div>
+                {a.ventas!.map((v) => (
+                  <div key={v.ventaId} className="aviso aviso-venta">
+                    <span className="aviso-dot bad" />
+                    <span className="aviso-tx"><b>N° {String(v.numeroFactura).padStart(6, "0")} · {usd(v.totalUsd)}</b>
+                      <small>{new Date(v.fechaHora).toLocaleString("es-VE", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })} · {v.motivo.replace(/^Venta sin internet: /, "")}</small></span>
+                    <button className="btn sm" onClick={() => revisada(v.ventaId)}>Ya la revisé</button>
+                  </div>
+                ))}
+              </div>
+            )}
             {a && verPagos && nPagos > 0 && (
               <div className="avisos-grupo">
                 <div className="avisos-gh"><UIcono k="cash" sw={1.9} /><b>Pagos a proveedores</b></div>

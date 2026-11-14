@@ -110,19 +110,26 @@ public class VentaController {
         return devolucionService.devolver(principal, id, req);
     }
 
+    /** El dueño marca como revisada una venta sin internet con algo raro (sale de los avisos). */
+    @org.springframework.web.bind.annotation.PostMapping("/{id}/revisada")
+    public void marcarRevisada(@AuthenticationPrincipal KioskPrincipal principal, @PathVariable Long id) {
+        ventaService.marcarRevisada(principal, id);
+    }
+
     public record AnularRequest(String motivo) {
     }
 
     /** Fila de la lista de ventas: con cómo se pagó y lo ya devuelto. */
     public record VentaLista(Long id, Integer numeroFactura, Instant fechaHora, Long cajaId, BigDecimal totalUsd,
                              BigDecimal totalBs, String estado, Long clienteId, String pagos, int items, BigDecimal devueltoUsd,
-                             String productos) {
+                             String productos, String revisar, boolean revisada) {
         static VentaLista de(Venta v, BigDecimal devuelto) {
             String pagos = v.getPagos().stream().map(p -> p.getMetodo().name()).distinct()
                     .reduce((a, b) -> a + "," + b).orElse("");
             return new VentaLista(v.getId(), v.getNumeroFactura(), v.getFechaHora(), v.getCajaId(), v.getTotalUsd(),
                     v.getTotalBs(), v.getEstado(), v.getClienteId(), pagos, v.getDetalles().size(), devuelto,
-                    v.getDetalles().stream().map(d -> d.getNombre()).reduce((a, b) -> a + ", " + b).orElse(""));
+                    v.getDetalles().stream().map(d -> d.getNombre()).reduce((a, b) -> a + ", " + b).orElse(""),
+                    v.getRevisar(), v.isRevisada());
         }
     }
 

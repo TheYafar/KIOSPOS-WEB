@@ -329,6 +329,8 @@ class CompraDevolucionTest extends PostgresRlsTestBase {
                 new BigDecimal("40"), List.of(item), List.of(usd("18.00")), haceUnaHora)));
         assertThat(v.getTotalUsd()).isEqualByComparingTo("18.00");
         assertThat(producto(m).getStockActual()).isEqualByComparingTo("-2");
+        // Se acepta, pero queda marcada para que el dueño la revise (precio menor y sin stock).
+        assertThat(v.getRevisar()).contains("Harina PAN a $1.50 (catálogo $2.00)").contains("sin stock de Harina PAN");
         // En vivo sigue siendo estricto.
         assertThatThrownBy(() -> vender(m, "VIVO-1", 1, null, usd("2.00"))).isInstanceOf(IllegalStateException.class);
     }

@@ -144,6 +144,14 @@ public class TasaService {
                 .orElse(publicada()); // sin ninguna anterior, la única que hay
     }
 
+    /** BCV (redondeadas) con fecha valor entre 4 días antes y 1 después del día dado. */
+    public List<Integer> bcvAlrededorDe(LocalDate dia) {
+        cargar();
+        return conocidas.stream()
+                .filter(x -> !x.fechaValor().isBefore(dia.minusDays(4)) && !x.fechaValor().isAfter(dia.plusDays(1)))
+                .map(TasaService::redondear).filter(java.util.Objects::nonNull).distinct().toList();
+    }
+
     static Integer redondear(Lectura l) {
         if (l == null || l.usd() == null || l.usd().signum() <= 0) return null;
         return l.usd().setScale(0, RoundingMode.CEILING).intValueExact();

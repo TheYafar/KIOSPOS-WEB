@@ -309,6 +309,31 @@ public class CuadreService {
         }
     }
 
+    /**
+     * Una caja solo toca SUS turnos (cerrar, ver, anular movimientos); el dueño/encargado
+     * (sesión sin caja) puede con cualquiera de su negocio (RLS ya lo limita al negocio).
+     */
+    @Transactional(readOnly = true)
+    public void exigirTurnoDe(Long turnoId, com.kioskpos.web.auth.security.KioskPrincipal p) {
+        Turno t = cargar(turnoId);
+        exigirCajaDe(t.getCajaId(), p);
+    }
+
+    public static void exigirCajaDe(Long cajaDelTurno, com.kioskpos.web.auth.security.KioskPrincipal p) {
+        if (p == null) {
+            throw new org.springframework.security.access.AccessDeniedException("Sin sesión");
+        }
+        if (p.cajaId() == null) {
+            if (p.rol() == com.kioskpos.web.auth.RolUsuario.CAJERO) {
+                throw new org.springframework.security.access.AccessDeniedException("Solo desde su caja");
+            }
+            return; // dueño/encargado/soporte
+        }
+        if (!p.cajaId().equals(cajaDelTurno)) {
+            throw new org.springframework.security.access.AccessDeniedException("Ese turno es de otra caja");
+        }
+    }
+
     private Turno cargar(Long id) {
         return turnoRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Turno no encontrado"));

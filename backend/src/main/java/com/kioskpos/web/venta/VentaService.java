@@ -141,6 +141,17 @@ public class VentaService {
     /** Una venta cobrada hace más que esto llegó de la cola: el dinero ya se recibió con su tasa. */
     static final long MINUTOS_VENTA_EN_COLA = 10;
 
+    /** Solo dueño/encargado: la venta revisada sale de los avisos. */
+    @Transactional
+    public void marcarRevisada(KioskPrincipal principal, Long ventaId) {
+        if (principal.rol() != com.kioskpos.web.auth.RolUsuario.DUENO && principal.rol() != com.kioskpos.web.auth.RolUsuario.ENCARGADO) {
+            throw new org.springframework.security.access.AccessDeniedException("Solo el dueño o el encargado");
+        }
+        Venta v = ventaRepository.findById(ventaId).orElseThrow(() -> new IllegalArgumentException("Venta no encontrada"));
+        v.setRevisada(true);
+        ventaRepository.save(v);
+    }
+
     @Transactional
     public Venta registrar(KioskPrincipal principal, String permisoToken, VentaInput input) {
         // 1. Kill switch: sin permiso vigente no se cobra.
@@ -271,6 +282,20 @@ public class VentaService {
             }
         });
 
+        // Venta de la cola: se acepta (ya se cobró), pero se anota todo lo raro para que el dueño lo vea.
+        List<String> revisar = new ArrayList<>();
+        if (enCola) {
+            Instant cobrada = Instant.ofEpochMilli(input.creadoAt());
+            long dias = Duration.between(cobrada, Instant.now()).toDays();
+            if (dias >= 2) revisar.add("llegó " + dias + " días después de cobrarse");
+            java.time.LocalDate dia = cobrada.atZone(java.time.ZoneId.of("America/Caracas")).toLocalDate();
+            negocioRepository.findById(principal.negocioId()).ifPresent(n -> {
+                if (!tasaNegocioService.aceptableEnCola(n, tasa, dia)) {
+                    revisar.add("tasa Bs " + tasa.stripTrailingZeros().toPlainString() + " distinta a la de ese día");
+                }
+            });
+        }
+
         Venta venta = new Venta();
         venta.setNegocioId(principal.negocioId());
         venta.setCajaId(principal.cajaId());
@@ -318,6 +343,7 @@ public class VentaService {
                     // igual (el stock queda en negativo y el dueño lo ve en Inventario) en vez de
                     // perder la venta.
                     productoRepository.sumarStock(producto.getId(), mueve.negate());
+                    revisar.add("sin stock de " + producto.getNombre());
                 }
                 d.setProductoId(producto.getId());
                 d.setNombre(pres == null ? producto.getNombre() : nombreConBloque(producto.getNombre(), pres));
@@ -325,8 +351,13 @@ public class VentaService {
                 // En vivo manda el precio del servidor; si la venta viene de la cola, el precio
                 // con el que la caja cobró (el catálogo pudo cambiar mientras estaba sin internet).
                 BigDecimal delServidor = pres == null ? producto.getPrecioUsd() : pres.getPrecioUsd();
-                d.setPrecioUnitarioUsd(enCola && item.precioUsd() != null && item.precioUsd().signum() > 0
-                        ? item.precioUsd().setScale(2, RoundingMode.HALF_UP) : delServidor);
+                BigDecimal deCaja = item.precioUsd() == null ? null : item.precioUsd().setScale(2, RoundingMode.HALF_UP);
+                d.setPrecioUnitarioUsd(enCola && deCaja != null && deCaja.signum() > 0 ? deCaja : delServidor);
+                if (enCola && deCaja != null && deCaja.signum() > 0 && delServidor != null
+                        && deCaja.compareTo(delServidor.setScale(2, RoundingMode.HALF_UP)) < 0) {
+                    revisar.add(producto.getNombre() + " a $" + deCaja.toPlainString() + " (catálogo $"
+                            + delServidor.setScale(2, RoundingMode.HALF_UP).toPlainString() + ")");
+                }
                 d.setCostoUnitarioUsd(producto.getCostoUsd() == null ? null : producto.getCostoUsd().multiply(unidades));
             } else {
                 // Cobro rápido: artículo sin catálogo, cobrado por monto.
@@ -378,6 +409,10 @@ public class VentaService {
         }
         venta.setTotalUsd(totalUsd);
         venta.setTotalBs(totalBs);
+        if (!revisar.isEmpty()) {
+            String r = "Venta sin internet: " + String.join("; ", revisar);
+            venta.setRevisar(r.length() > 400 ? r.substring(0, 397) + "..." : r);
+        }
 
         // 4. Pagos: validar que cubren el total y calcular el vuelto.
         //    Lo FIADO (en USD) se descuenta del total; el resto se cobra normal. El vuelto

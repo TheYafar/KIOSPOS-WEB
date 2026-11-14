@@ -340,7 +340,7 @@ export async function anularMovimiento(id: number): Promise<MovimientoCaja> {
 }
 
 // ---------- Ventas del día: anular y devolver ----------
-export interface VentaFila { id: number; numeroFactura: number; fechaHora: string; cajaId: number; totalUsd: number; totalBs: number; estado: "COMPLETADA" | "ANULADA"; clienteId: number | null; pagos: string; items: number; devueltoUsd: number; productos?: string; }
+export interface VentaFila { id: number; numeroFactura: number; fechaHora: string; cajaId: number; totalUsd: number; totalBs: number; estado: "COMPLETADA" | "ANULADA"; clienteId: number | null; pagos: string; items: number; devueltoUsd: number; productos?: string; revisar?: string | null; revisada?: boolean; }
 export interface LineaVentaDet { detalleId: number; productoId: number | null; nombre: string; cantidad: number; precioUsd: number; subtotalUsd: number; devuelto: number; servicio?: "RECARGA" | "AVANCE" | null; montoBs?: number | null; }
 export interface DevolucionReg { id: number; totalUsd: number; metodoReembolso: string; montoReembolso: number; motivo: string | null; createdAt: string; }
 export interface VentaDetalle {
@@ -404,7 +404,9 @@ export async function vaciarInventario(): Promise<number> {
 }
 export interface PagoPendiente { compraId: number; proveedor: string | null; numeroFactura: string | null; fecha: string; vence: string | null; saldoUsd: number; vencida: boolean; diasPara: number | null; }
 export interface AvisoStock { productoId: number; nombre: string; stock: number; minimo: number; unidad: string; agotado: boolean; }
-export interface Avisos { pagos: PagoPendiente[]; stock: AvisoStock[]; pagosVencidos: number; agotados: number; bajos: number; }
+export interface AvisoVenta { ventaId: number; numeroFactura: number; fechaHora: string; cajaId: number | null; totalUsd: number; motivo: string; }
+export interface Avisos { pagos: PagoPendiente[]; stock: AvisoStock[]; pagosVencidos: number; agotados: number; bajos: number; ventas?: AvisoVenta[]; }
+export async function marcarVentaRevisada(id: number): Promise<void> { await parse(await fetch("/api/ventas/" + id + "/revisada", { method: "POST", headers: auth() })); }
 export async function avisos(): Promise<Avisos> { return parse(await fetch("/api/avisos", { headers: auth() })); }
 
 // ---------- Nómina (dueño/encargado) ----------

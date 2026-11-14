@@ -35,6 +35,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/**", "/api/caja/**").permitAll()
                         .requestMatchers("/api/admin/login").permitAll()
                         .requestMatchers("/actuator/health").permitAll()
+                        // La página de error de Spring: sin esto un 403 ("tu rol no puede") llegaba como 401
+                        // y la app cerraba la sesión del cajero.
+                        .requestMatchers("/error").permitAll()
                         // Tasa BCV del día: pública (la lee la pantalla de caja antes de iniciar sesión).
                         .requestMatchers(HttpMethod.GET, "/api/tasa").permitAll()
                         // Panel de super admin.
@@ -54,6 +57,8 @@ public class SecurityConfig {
                         // Fiado: cambiar límite / desactivar un cliente, solo dueño o encargado.
                         .requestMatchers(HttpMethod.PUT, "/api/clientes/**").hasAnyRole("DUENO", "ENCARGADO")
                         .requestMatchers(HttpMethod.POST, "/api/clientes/*/descuento-sueldo").hasAnyRole("DUENO", "ENCARGADO")
+                        // Reportes (ventas, ganancia, cierres): solo dueño o encargado; el cajero no ve la ganancia.
+                        .requestMatchers("/api/reportes", "/api/reportes/**").hasAnyRole("DUENO", "ENCARGADO", "SOPORTE")
                         // Nómina: solo dueño o encargado.
                         .requestMatchers("/api/nomina", "/api/nomina/**").hasAnyRole("DUENO", "ENCARGADO")
                         .requestMatchers("/api/contabilidad/**").hasAnyRole("DUENO", "ENCARGADO")

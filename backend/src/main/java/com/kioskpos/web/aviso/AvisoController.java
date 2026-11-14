@@ -19,10 +19,18 @@ public class AvisoController {
 
     private final CompraService compras;
     private final InventarioService inventario;
+    private final com.kioskpos.web.venta.VentaRepository ventas;
 
-    public AvisoController(CompraService compras, InventarioService inventario) {
+    public AvisoController(CompraService compras, InventarioService inventario,
+                           com.kioskpos.web.venta.VentaRepository ventas) {
         this.compras = compras;
         this.inventario = inventario;
+        this.ventas = ventas;
+    }
+
+    /** Venta sin internet con algo raro (precio menor, otra tasa, sin stock, llegó tarde). */
+    public record AvisoVenta(Long ventaId, Integer numeroFactura, java.time.Instant fechaHora, Long cajaId,
+                             BigDecimal totalUsd, String motivo) {
     }
 
     public record AvisoStock(Long productoId, String nombre, BigDecimal stock, BigDecimal minimo,
@@ -30,10 +38,13 @@ public class AvisoController {
     }
 
     public record Avisos(List<CompraService.PagoPendiente> pagos, List<AvisoStock> stock,
-                         int pagosVencidos, int agotados, int bajos) {
+                         int pagosVencidos, int agotados, int bajos, List<AvisoVenta> ventas) {
     }
 
+    // Transacción propia: así RLS recibe el negocio también en la consulta de ventas (las consultas
+    // declaradas en un repositorio no abren transacción solas).
     @GetMapping
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Avisos avisos() {
         List<CompraService.PagoPendiente> pagos = compras.pagosPendientes();
         int vencidos = (int) pagos.stream().filter(CompraService.PagoPendiente::vencida).count();
@@ -47,6 +58,11 @@ public class AvisoController {
                 .toList();
         int agotados = (int) stock.stream().filter(AvisoStock::agotado).count();
 
-        return new Avisos(pagos, stock, vencidos, agotados, stock.size() - agotados);
+        List<AvisoVenta> raras = ventas.findTop50ByRevisarIsNotNullAndRevisadaFalseOrderByFechaHoraDesc().stream()
+                .map(v -> new AvisoVenta(v.getId(), v.getNumeroFactura(), v.getFechaHora(), v.getCajaId(),
+                        v.getTotalUsd(), v.getRevisar()))
+                .toList();
+
+        return new Avisos(pagos, stock, vencidos, agotados, stock.size() - agotados, raras);
     }
 }

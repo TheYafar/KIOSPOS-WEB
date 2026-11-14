@@ -80,4 +80,21 @@ public class TasaNegocioService {
                 .multiply(BigDecimal.valueOf(100)).divide(delNegocio, 4, RoundingMode.HALF_UP);
         return dif.compareTo(TOLERANCIA_PCT) <= 0;
     }
+
+    /**
+     * Venta que llegó de la cola: ¿su tasa coincide con la del negocio sobre ALGUNA tasa BCV
+     * de esos días? (la de la caja pudo ser la de ayer o la recién publicada). Sin histórico: sí.
+     */
+    public boolean aceptableEnCola(Negocio n, BigDecimal usada, java.time.LocalDate dia) {
+        if ("MANUAL".equals(n.getTasaModo()) && n.getTasaManual() != null && n.getTasaManual().signum() > 0) {
+            return dentroDelMargen(usada, n.getTasaManual());
+        }
+        java.util.List<Integer> cercanas = tasaService.bcvAlrededorDe(dia);
+        if (cercanas.isEmpty()) return true;
+        for (Integer bcv : cercanas) {
+            BigDecimal e = calcular(n.getTasaModo(), n.getTasaAjusteTipo(), n.getTasaAjuste(), n.getTasaManual(), bcv);
+            if (dentroDelMargen(usada, e)) return true;
+        }
+        return false;
+    }
 }

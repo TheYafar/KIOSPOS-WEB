@@ -2060,3 +2060,6 @@ html[data-tam="muy-grande"] body { zoom:1.3; }
 .aviso-tasa.vieja { background:var(--warn-soft, #fff4e0); color:var(--warn, #b26a00); }
 .cfg-pub { display:grid; gap:8px; margin:12px 0; }
 .cfg-pub small { font-weight:400; color:var(--text-2); }
+.aviso.aviso-venta { cursor:default; }
+.aviso.aviso-venta .btn.sm { flex:none; }
+.vt-revisar { color:var(--warn); font-weight:600; white-space:normal; }

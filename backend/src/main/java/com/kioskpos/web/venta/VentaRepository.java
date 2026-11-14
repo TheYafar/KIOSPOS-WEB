@@ -31,4 +31,7 @@ public interface VentaRepository extends JpaRepository<Venta, Long> {
     @Query("SELECT COALESCE(SUM(v.totalUsd), 0), COALESCE(SUM(v.totalBs), 0), COUNT(v) "
             + "FROM Venta v WHERE v.estado = 'COMPLETADA' AND v.fechaHora >= :desde AND v.fechaHora < :hasta")
     List<Object[]> totalesEntre(@Param("desde") Instant desde, @Param("hasta") Instant hasta);
+
+    /** Ventas sin internet con algo raro que el dueño aún no revisó (más nuevas primero). */
+    List<Venta> findTop50ByRevisarIsNotNullAndRevisadaFalseOrderByFechaHoraDesc();
 }
