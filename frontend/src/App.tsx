@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { getCajaConfig, renovarPermiso, sincronizar, tasaBcvServidor } from "./api";
+import { getCajaConfig, renovarPermiso, sincronizar, tasaBcvServidor, verificarSesion } from "./api";
 import { cerrarSesion, getSesion, getTasa, setTasa, type Sesion } from "./session";
 import { aplicarDelServidor, aplicarTasa, getBcv, setBcv, tasaEfectiva, type RespuestaTasa } from "./config";
 import { Login } from "./screens/Login";
@@ -12,6 +12,25 @@ const linkDeEntrada = typeof window !== "undefined" && /(?:^|[#&])(?:caja|reset)
 
 export function App() {
   const [sesion, setSesion] = useState<Sesion | null>(linkDeEntrada ? null : getSesion());
+  // Sesión que venía guardada en el equipo: antes de entrar directo, se le pregunta al servidor si
+  // sigue valiendo. Sin internet se deja pasar (la caja debe poder cobrar con la cola).
+  const [verificando, setVerificando] = useState(() => !linkDeEntrada && getSesion() != null);
+  useEffect(() => {
+    if (!verificando) return;
+    const s = getSesion();
+    if (!s) { setVerificando(false); return; }
+    let vivo = true;
+    verificarSesion(s.token).then((r) => {
+      if (!vivo) return;
+      if (r === "no") {
+        cerrarSesion();
+        try { sessionStorage.setItem("kp_aviso_login", "Tu sesión venció. Entra otra vez."); } catch { /* */ }
+        setSesion(null);
+      }
+      setVerificando(false);
+    });
+    return () => { vivo = false; };
+  }, [verificando]);
   const [, setTick] = useState(0); // fuerza re-render al llegar la tasa nueva
 
   // Si el link llegó con sesión abierta: la cerramos (sin borrar el hash) para que Login lo lea.
@@ -105,6 +124,9 @@ export function App() {
     };
   }, [sesion]);
 
+  if (verificando) {
+    return <div className="arranque" role="status" aria-label="Abriendo KioskPOS"><span className="arranque-logo">K</span></div>;
+  }
   if (!sesion) {
     return <Login onLogin={setSesion} />;
   }

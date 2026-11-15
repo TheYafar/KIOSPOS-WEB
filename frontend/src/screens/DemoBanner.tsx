@@ -7,7 +7,7 @@ export function DemoBanner({ sesion, onSalir }: { sesion: Sesion; onSalir: () =>
   const d = getDemo();
   if (!d) return null;
   const comoCajera = sesion.cajaId != null;
-  const cambiar = () => { setSesion(comoCajera ? d.dueno : d.cajero); window.location.hash = comoCajera ? "#/reportes" : "#/caja"; window.location.reload(); };
+  const cambiar = () => { setSesion(comoCajera ? d.dueno : d.cajero, false); window.location.hash = comoCajera ? "#/reportes" : "#/caja"; window.location.reload(); };
   const crearCuenta = () => { salirDemo(); try { sessionStorage.setItem("kp_ir_registro", "1"); } catch { /* ignore */ } onSalir(); };
   const salir = () => { salirDemo(); onSalir(); };
   const h = horasDemo();

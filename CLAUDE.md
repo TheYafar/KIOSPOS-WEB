@@ -879,3 +879,18 @@ el alta/venta/login (try/catch + log).
   la Caja el buscador ocupa todo el ancho con Recarga/Avance debajo. Recorrido con capturas (dueño y cajera, teléfono y PC)
   sin desbordes de página.
 - **Flyer** (artifact "Flyer KioskPOS"): precio $15/mes + $4 por caja extra.
+
+## 45. Al abrir la página: sesión que pide entrar
+
+- **Problema:** la sesión se guardaba 90 días en `localStorage` y la app entraba directo sin preguntar (incluso una demo
+  vieja o una sesión que el servidor ya no aceptaba).
+- **Dónde se guarda la sesión** (`session.ts setSesion(s, recordar?)`): cajero en caja registrada → `localStorage`
+  (equipo de la bodega); dueño/encargado con **"Mantener la sesión abierta en este equipo"** (casilla en la entrada,
+  preferencia `kioskpos.recordar`, por defecto apagada) → `localStorage`; si no, la **demo** y el **super admin** →
+  `sessionStorage` (se cierra al cerrar el navegador). El registro propio la recuerda. `getSesion` descarta un JWT
+  vencido (`tokenVencido`, lee `exp`).
+- **Revisión al abrir** (`App.tsx` + `api.ts verificarSesion` → `GET /api/sesion`, `auth/web/SesionController`): una
+  sesión guardada se confirma con el servidor (pantalla de arranque); 401 → entrada con "Tu sesión venció"; sin
+  internet (5 s) se deja pasar para que la caja cobre con la cola.
+- Saludo "Buenas noches" también de 12 a 5 a. m. (antes decía "Buenos días").
+- Pruebas: `e2e/entrada.spec.ts` (5); verificado contra Postgres real (`/api/sesion` 200, sin token/roto/cajera eliminada → 401).

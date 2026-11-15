@@ -2077,3 +2077,10 @@ html[data-tam="muy-grande"] body { zoom:1.3; }
   .searchrow > .rec-btn { flex:1 1 0; justify-content:center; }
   .searchrow > .rec-btn .kb { display:none; }
 }
+.recordar { display:flex !important; flex-direction:row !important; align-items:flex-start; gap:10px; font-size:14px; font-weight:500; cursor:pointer; }
+.recordar input { width:20px; height:20px; margin:1px 0 0; flex:none; accent-color:var(--primary); }
+.recordar small { display:block; color:var(--text-3); font-weight:400; font-size:12.5px; margin-top:2px; }
+.arranque { position:fixed; inset:0; display:grid; place-items:center; background:var(--bg, #0f2a22); }
+.arranque-logo { width:64px; height:64px; border-radius:18px; display:grid; place-items:center; font-weight:800; font-size:30px; color:#1b1300; background:#f3b63a; animation:arr 1s ease-in-out infinite alternate; }
+@keyframes arr { from { transform:scale(.94); opacity:.75; } to { transform:scale(1); opacity:1; } }
+@media (prefers-reduced-motion: reduce) { .arranque-logo { animation:none; } }

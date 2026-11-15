@@ -165,6 +165,7 @@ export async function preparar(page: Page, st: Estado, local: Record<string, unk
     if (/\/api\/inventario\/productos$/.test(u) && m === "DELETE") { st.inventarioVaciado = true; return r.fulfill({ json: { borrados: productos.length } }); }
     if (u.includes("/api/inventario/productos") && (m === "POST" || m === "PUT")) { st.producto = { metodo: m, ...JSON.parse(r.request().postData() || "{}") }; return r.fulfill({ json: productos[0] }); }
     if (u.includes("/api/inventario")) return r.fulfill({ json: productos });
+    if (u.endsWith("/api/sesion")) return r.fulfill({ json: { usuarioId: 1, negocioId: 1, rol: "DUENO", cajaId: null } });
     if (u.includes("/api/tasa")) return r.fulfill({ json: { bs: st.tasa === undefined ? 900 : st.tasa, bsVigente: st.tasaVigente ?? (st.tasa === undefined ? 900 : st.tasa),
       fechaValor: "2026-11-16", fechaValorVigente: st.tasaVigente ? "2026-11-13" : "2026-11-16", desactualizada: !!st.tasaVieja } });
     const res = { ...resumen, fechaApertura: st.turnoDesde ?? new Date().toISOString() };

@@ -3,7 +3,7 @@ import { adminLogin, crearDemo, listarCajeros, loginCajero, loginDueno, olvideCl
 import { marcarBienvenida } from "../esteEquipo";
 import { guardarDemo } from "../demo";
 import { AyudaWhatsApp, CodigoRecuperacion } from "./Ayuda";
-import { getCajaToken, getSesion, getTasa, setCajaToken, setSesion, setTasa, type Sesion } from "../session";
+import { getCajaToken, getRecordar, getSesion, getTasa, setCajaToken, setRecordar, setSesion, setTasa, type Sesion } from "../session";
 import { UIcono } from "../icons";
 import { TemaBtn } from "../TemaBtn";
 import { TamBtn } from "../TamBtn";
@@ -18,7 +18,7 @@ const AV_COLORES = [
 
 function saludoHora(): string {
   const h = new Date().getHours();
-  return h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches";
+  return h < 5 || h >= 19 ? "Buenas noches" : h < 12 ? "Buenos días" : "Buenas tardes";
 }
 
 /** Pantalla de entrada (rediseño 04): panel oscuro con reloj + "¿Quién va a cobrar?" con PIN. */
@@ -50,6 +50,8 @@ export function Login({ onLogin }: { onLogin: (s: Sesion) => void }) {
   const [guardando, setGuardando] = useState(false);
   const [email, setEmail] = useState("");
   const [pass, setPass] = useState("");
+  // Mantener la sesión abierta en este equipo (si no, se cierra al cerrar el navegador).
+  const [recordar, setRecordarUI] = useState(getRecordar());
   const [pass2, setPass2] = useState("");
   const [codigo, setCodigo] = useState("");
   const [pide2fa, setPide2fa] = useState(false);
@@ -180,7 +182,7 @@ export function Login({ onLogin }: { onLogin: (s: Sesion) => void }) {
   const entrarDueno = async () => {
     setOk("");
     try {
-      onLogin(await loginDueno(email.trim(), pass));
+      onLogin(await loginDueno(email.trim(), pass, recordar));
     } catch (e) {
       setErr((e as Error).message);
     }
@@ -204,7 +206,7 @@ export function Login({ onLogin }: { onLogin: (s: Sesion) => void }) {
     try {
       const d = await crearDemo();
       guardarDemo(d);
-      setSesion(d.dueno);
+      setSesion(d.dueno, false); // la demo no se reabre sola en la próxima visita
       onLogin(d.dueno);
     } catch (e) { setErr((e as Error).message); setAbriendoDemo(false); }
   };
@@ -317,6 +319,10 @@ export function Login({ onLogin }: { onLogin: (s: Sesion) => void }) {
             <label>Contraseña
               <input className="inp" type="password" value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="current-password" onKeyDown={(e) => { if (e.key === "Enter" && email && pass) entrarDueno(); }} />
             </label>
+            <label className="recordar">
+              <input type="checkbox" checked={recordar} onChange={(e) => { setRecordarUI(e.target.checked); setRecordar(e.target.checked); }} />
+              <span>Mantener la sesión abierta en este equipo <small>Márcalo solo en tu teléfono o tu PC. Si no, al cerrar el navegador te pedirá entrar otra vez.</small></span>
+            </label>
             {ok && <p className="pinmsg ok">{ok}</p>}
             {aviso && !err && <p className="pinmsg err" role="alert">{aviso}</p>}
             {err && <p className="pinmsg err">{err}</p>}
@@ -392,7 +398,7 @@ export function Login({ onLogin }: { onLogin: (s: Sesion) => void }) {
             <div className="owner">
               <CodigoRecuperacion codigo={codigoNuevo} />
               {err && <p className="pinmsg err">{err}</p>}
-              <button className="btn primary" onClick={async () => { try { onLogin(await loginDueno(email.trim(), pass)); } catch (e) { setErr((e as Error).message); } }}>Entrar a mi negocio</button>
+              <button className="btn primary" onClick={async () => { try { onLogin(await loginDueno(email.trim(), pass, recordar)); } catch (e) { setErr((e as Error).message); } }}>Entrar a mi negocio</button>
             </div>
           </main>
         </div></div>

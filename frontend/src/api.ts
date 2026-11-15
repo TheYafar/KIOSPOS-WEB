@@ -74,6 +74,20 @@ if (typeof window !== "undefined" && !(window.fetch as any).__kp) {
 
 // ---------- Auth ----------
 
+/**
+ * Al abrir la app con una sesión guardada: ¿sigue valiendo? "no" si el servidor dice 401 (vencida,
+ * usuario/caja eliminados, demo borrada); "sin-red" si no se pudo preguntar (la caja sigue sin internet).
+ */
+export async function verificarSesion(token: string, ms = 5000): Promise<"ok" | "no" | "sin-red"> {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch("/api/sesion", { headers: { Authorization: "Bearer " + token }, signal: ctl.signal });
+    if (r.status === 401) return "no";
+    return r.ok ? "ok" : "sin-red";
+  } catch { return "sin-red"; } finally { clearTimeout(t); }
+}
+
 export interface Cajero { id: number; nombre: string; }
 
 export async function listarCajeros(): Promise<Cajero[]> {
@@ -102,7 +116,7 @@ const aSesion = (r: any): Sesion => ({ token: r.token, rol: r.rol as Rol, usuari
 export async function registrarNegocio(d: { negocio: string; nombre: string; telefono?: string; email: string; password: string }): Promise<{ sesion: Sesion; codigo: string | null }> {
   const r = await parse(await fetch("/api/auth/registro", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d) }));
   const s = aSesion(r.sesion);
-  setSesion(s);
+  setSesion(s, true);
   return { sesion: s, codigo: r.codigoRecuperacion ?? null };
 }
 
@@ -130,7 +144,7 @@ export async function generarCodigoRecuperacion(): Promise<string> {
   return r.codigo as string;
 }
 
-export async function loginDueno(email: string, password: string): Promise<Sesion> {
+export async function loginDueno(email: string, password: string, recordar?: boolean): Promise<Sesion> {
   const resp = await fetch("/api/auth/login-dueno", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -141,7 +155,7 @@ export async function loginDueno(email: string, password: string): Promise<Sesio
     token: r.token, rol: r.rol as Rol, usuarioId: r.usuarioId,
     negocioId: r.negocioId, cajaId: r.cajaId, nombre: r.nombreCompleto
   };
-  setSesion(s);
+  setSesion(s, recordar);
   return s;
 }
 

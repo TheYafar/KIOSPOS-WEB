@@ -33,7 +33,7 @@ interface Tab { id: string; n: string; icon: string; }
 
 function saludo(): string {
   const h = new Date().getHours();
-  return h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches";
+  return h < 5 || h >= 19 ? "Buenas noches" : h < 12 ? "Buenos días" : "Buenas tardes";
 }
 
 /** Armazón responsive: riel lateral en escritorio, pestañas abajo en móvil. */
