@@ -26,6 +26,21 @@ public class SuperAdminService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final IntentosLoginService intentos;
+    private com.kioskpos.web.seguridad.CifradoService cifrado;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setCifrado(com.kioskpos.web.seguridad.CifradoService cifrado) {
+        this.cifrado = cifrado;
+    }
+
+    /** El secreto TOTP en claro (se guarda cifrado; uno viejo en texto plano se lee igual). */
+    private String secreto(SuperAdmin sa) {
+        return cifrado == null ? sa.getTotpSecreto() : cifrado.descifrar(sa.getTotpSecreto());
+    }
+
+    private String paraGuardar(String secreto) {
+        return cifrado == null ? secreto : cifrado.cifrar(secreto);
+    }
 
     public SuperAdminService(SuperAdminRepository repository,
                              PasswordEncoder passwordEncoder,
@@ -64,12 +79,17 @@ public class SuperAdminService {
             if (codigo == null || codigo.isBlank()) {
                 throw new Requiere2faException();
             }
-            if (!Totp.valido(sa.getTotpSecreto(), codigo)) {
+            if (!Totp.valido(secreto(sa), codigo)) {
                 int quedan = intentos.fallo(clave);
                 throw new AuthException("Código incorrecto." + IntentosLoginService.quedan(quedan));
             }
         }
         intentos.exito(clave);
+        // Secreto guardado en texto plano (de antes del cifrado): se cifra ahora.
+        if (sa.getTotpSecreto() != null && !com.kioskpos.web.seguridad.CifradoService.esCifrado(sa.getTotpSecreto()) && cifrado != null) {
+            sa.setTotpSecreto(cifrado.cifrar(sa.getTotpSecreto()));
+            repository.save(sa);
+        }
         KioskPrincipal p = new KioskPrincipal(sa.getId(), null, RolUsuario.SUPER_ADMIN, null);
         return jwtService.emitir(p);
     }
@@ -111,7 +131,7 @@ public class SuperAdminService {
             throw new IllegalStateException("La verificación en dos pasos ya está activa");
         }
         String secreto = Totp.nuevoSecreto();
-        sa.setTotpSecreto(secreto);
+        sa.setTotpSecreto(paraGuardar(secreto));
         repository.save(sa);
         return new Inicio2fa(secreto, Totp.uri(secreto, sa.getEmail(), "KioskPOS Admin"));
     }
@@ -123,7 +143,7 @@ public class SuperAdminService {
         if (sa.getTotpSecreto() == null) {
             throw new IllegalArgumentException("Primero genera el código QR");
         }
-        if (!Totp.valido(sa.getTotpSecreto(), codigo)) {
+        if (!Totp.valido(secreto(sa), codigo)) {
             throw new IllegalArgumentException("Código incorrecto. Revisa la hora del teléfono y prueba otra vez.");
         }
         sa.setTotpActivo(true);
@@ -135,7 +155,7 @@ public class SuperAdminService {
     @Transactional
     public Estado2fa desactivar2fa(Long id, String codigo) {
         SuperAdmin sa = buscar(id);
-        if (sa.isTotpActivo() && !Totp.valido(sa.getTotpSecreto(), codigo)) {
+        if (sa.isTotpActivo() && !Totp.valido(secreto(sa), codigo)) {
             throw new IllegalArgumentException("Código incorrecto");
         }
         sa.setTotpActivo(false);

@@ -28,11 +28,48 @@ async function parse(resp: Response): Promise<any> {
     window.dispatchEvent(new Event("kp-sesion-vencida"));
   }
   const txt = await resp.text();
-  const body = txt ? JSON.parse(txt) : null;
+  let body: any = null;
+  try { body = txt ? JSON.parse(txt) : null; } catch { body = null; } // p. ej. una página HTML de un proxy caído
   if (!resp.ok) {
-    throw new Error(body?.error || "Error " + resp.status);
+    throw new Error(mensajeServidor(resp.status, body?.error));
   }
+  if (txt && body === null) throw new Error("El servidor respondió algo raro. Intenta de nuevo en un momento.");
   return body;
+}
+
+/** Mensajes técnicos o en inglés que manda Spring por defecto (no los escribimos nosotros). */
+const EN_INGLES = /^(Bad Request|Unauthorized|Forbidden|Not Found|Method Not Allowed|Conflict|Internal Server Error|Service Unavailable|Gateway Timeout|Bad Gateway|Unsupported Media Type|Payload Too Large)$/i;
+
+/** El mensaje que ve la persona: el del servidor si es nuestro (en español), o uno claro según el código. */
+export function mensajeServidor(status: number, error?: unknown): string {
+  const e = typeof error === "string" ? error.trim() : "";
+  if (e && !EN_INGLES.test(e)) return e;
+  if (status === 401) return "Tu sesión se cerró. Entra otra vez.";
+  if (status === 403) return "No tienes permiso para hacer esto.";
+  if (status === 404) return "No se encontró lo que buscas.";
+  if (status === 409) return "No se pudo guardar porque algo cambió. Intenta de nuevo.";
+  if (status === 413) return "El archivo es muy grande.";
+  if (status === 400 || status === 422) return "Revisa los datos e intenta de nuevo.";
+  if (status === 502 || status === 503 || status === 504) return "El servidor no responde ahora. Intenta de nuevo en un momento.";
+  return "Algo falló en el servidor. Intenta de nuevo; si sigue pasando, escríbenos por WhatsApp.";
+}
+
+// Sin internet, fetch lanza "Failed to fetch" (en inglés): para las llamadas a NUESTRO servidor se
+// cambia por un mensaje claro. El error sigue siendo un error, así la cola de ventas lo trata igual.
+if (typeof window !== "undefined" && !(window.fetch as any).__kp) {
+  const original = window.fetch.bind(window);
+  const envuelto = async (input: RequestInfo | URL, init?: RequestInit) => {
+    try {
+      return await original(input, init);
+    } catch (e) {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const nuestro = url.startsWith("/") || url.startsWith(location.origin);
+      if (nuestro && e instanceof TypeError) throw new Error("Sin conexión con el servidor. Revisa el internet e intenta de nuevo.");
+      throw e;
+    }
+  };
+  (envuelto as any).__kp = true;
+  window.fetch = envuelto as typeof window.fetch;
 }
 
 // ---------- Auth ----------
@@ -445,7 +482,7 @@ export async function actualizarCliente(id: number, body: { nombre: string; cedu
   return parse(await fetch(`/api/clientes/${id}`, { method: "PUT", headers: { "Content-Type": "application/json", ...auth() }, body: JSON.stringify(body) }));
 }
 /** Fiar productos directo desde el perfil del cliente/trabajador (el servidor pone los precios y baja el stock). */
-export async function fiarCliente(id: number, items: { productoId: number; cantidad: number }[]): Promise<{ ventaId: number; numeroFactura: number; totalUsd: number; totalBs: number }> {
+export async function fiarCliente(id: number, items: { productoId: number; cantidad: number; presentacionId?: number }[]): Promise<{ ventaId: number; numeroFactura: number; totalUsd: number; totalBs: number }> {
   return parse(await fetch(`/api/clientes/${id}/fiar`, { method: "POST", headers: { "Content-Type": "application/json", ...auth() }, body: JSON.stringify({ tasa: Number(getTasa()) || 1, items }) }));
 }
 /** El dueño descuenta del sueldo de un trabajador lo que debe (sin monto = todo). */

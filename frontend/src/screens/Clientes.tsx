@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { miSuscripcion, abonarCliente, actualizarCliente, crearCliente, descontarSueldo, detalleCliente, fiarCliente, listarClientes, listarProductos, type ClienteFiado, type MovCliente, type Producto } from "../api";
+import { miSuscripcion, abonarCliente, actualizarCliente, crearCliente, descontarSueldo, detalleCliente, fiarCliente, listarClientes, listarPresentaciones, listarProductos, type ClienteFiado, type MovCliente, type Presentacion, type Producto } from "../api";
+import { ElegirBloque, comoProducto } from "./Bloques";
 import { CantidadPesable, cantTxt } from "./Pesable";
 import { getSesion, getTasa } from "../session";
 import { UIcono } from "../icons";
@@ -350,7 +351,11 @@ function FiarProductos({ cliente: c, onHecho }: { cliente: ClienteFiado; onHecho
   const [productos, setProductos] = useState<Producto[]>([]);
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
-  const [carro, setCarro] = useState<Map<number, { p: Producto; qty: number }>>(new Map());
+  // Clave: id del producto, o -id del bloque (caja, media caja...), igual que en la Caja.
+  const [carro, setCarro] = useState<Map<number, { p: Producto; qty: number; bloqueId?: number; baseId?: number }>>(new Map());
+  const [bloques, setBloques] = useState<Presentacion[]>(() => { try { return JSON.parse(localStorage.getItem("kp_bloques") || "[]"); } catch { return []; } });
+  const [elegir, setElegir] = useState<Producto | null>(null);
+  const bloquesDe = (id: number) => bloques.filter((b) => b.productoId === id);
   const [pesar, setPesar] = useState<{ p: Producto; inicial?: number } | null>(null);
   const [err, setErr] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -358,16 +363,34 @@ function FiarProductos({ cliente: c, onHecho }: { cliente: ClienteFiado; onHecho
   const [plan, setPlan] = useState<{ ok: boolean; msg: string } | null>(null);
   useEffect(() => {
     listarProductos().then(setProductos).catch((e) => setErr((e as Error).message));
+    listarPresentaciones().then(setBloques).catch(() => { /* sin internet: la copia del equipo */ });
     // Si el plan de KioskPOS está vencido no se puede fiar: se avisa antes de armar la lista.
     miSuscripcion().then((s) => setPlan({ ok: s.puedeCobrar, msg: s.mensaje })).catch(() => {});
   }, []);
   const t = q.trim().toLowerCase();
   const res = (t ? productos.filter((p) => p.nombre.toLowerCase().includes(t) || p.codigoBarras.includes(t)) : productos).slice(0, t ? 12 : 8);
-  const fijar = (p: Producto, qty: number) => { const m = new Map(carro); if (qty <= 0) m.delete(p.id); else m.set(p.id, { p, qty: Math.min(qty, p.stockActual) }); setCarro(m); };
-  const agregar = (p: Producto) => {
+  const fijar = (p: Producto, qty: number) => {
+    const m = new Map(carro); const prev = m.get(p.id);
+    if (qty <= 0) m.delete(p.id); else m.set(p.id, { ...prev, p, qty: Math.min(qty, p.stockActual) });
+    setCarro(m);
+  };
+  const agregarBloque = (base: Producto, b: Presentacion) => {
+    const bp = comoProducto(base, b);
+    if (bp.stockActual <= 0) { setErr("No alcanza el inventario para una " + b.nombre.toLowerCase() + " de " + base.nombre); return; }
+    const m = new Map(carro); const it = m.get(bp.id);
+    m.set(bp.id, { p: bp, qty: Math.min((it?.qty ?? 0) + 1, bp.stockActual), bloqueId: b.id, baseId: base.id });
+    setCarro(m); setQ(""); setSel(0);
+  };
+  const agregarSuelto = (p: Producto) => {
     if (p.stockActual <= 0) return;
     if (p.esPesable) { setPesar({ p, inicial: carro.get(p.id)?.qty }); return; }
     fijar(p, (carro.get(p.id)?.qty ?? 0) + 1); setQ(""); setSel(0);
+  };
+  /** Si el producto se vende también por caja/media caja, se pregunta cómo se lo lleva. */
+  const agregar = (p: Producto) => {
+    if (p.stockActual <= 0) return;
+    if (bloquesDe(p.id).length > 0) { setElegir(p); return; }
+    agregarSuelto(p);
   };
   const lineas = [...carro.values()];
   const total = Math.round(lineas.reduce((s, l) => s + Math.round(l.p.precioUsd * l.qty * 100) / 100, 0) * 100) / 100;
@@ -377,7 +400,7 @@ function FiarProductos({ cliente: c, onHecho }: { cliente: ClienteFiado; onHecho
     if (!lineas.length || pasa || enviando) return;
     setEnviando(true); setErr("");
     try {
-      const r = await fiarCliente(c.id, lineas.map((l) => ({ productoId: l.p.id, cantidad: l.qty })));
+      const r = await fiarCliente(c.id, lineas.map((l) => (l.bloqueId ? { productoId: l.baseId!, cantidad: l.qty, presentacionId: l.bloqueId } : { productoId: l.p.id, cantidad: l.qty })));
       onHecho("Crédito de " + "$ " + money(r.totalUsd) + " a " + c.nombre + " ✓ (los productos bajaron del inventario)");
     } catch (e) { setErr((e as Error).message); setEnviando(false); }
   };
@@ -390,13 +413,15 @@ function FiarProductos({ cliente: c, onHecho }: { cliente: ClienteFiado; onHecho
             onKeyDown={(e) => {
               if (e.key === "ArrowDown") { e.preventDefault(); setSel((x) => Math.min(x + 1, res.length - 1)); }
               else if (e.key === "ArrowUp") { e.preventDefault(); setSel((x) => Math.max(x - 1, 0)); }
-              else if (e.key === "Enter") { e.preventDefault(); const exacto = productos.find((p) => p.codigoBarras === q.trim()); const p = exacto || res[sel]; if (p) agregar(p); }
+              else if (e.key === "Enter") { e.preventDefault(); const cod = q.trim(); const blq = cod ? bloques.find((b) => b.codigoBarras === cod) : undefined; const base = blq && productos.find((x) => x.id === blq.productoId);
+                if (blq && base) { agregarBloque(base, blq); return; }
+                const exacto = productos.find((p) => p.codigoBarras === cod); const p = exacto || res[sel]; if (p) agregar(p); }
             }} />
         </label>
         <div className="cli-pick fiar-res">
           {res.map((p, i) => (
             <button key={p.id} className={"cli-pick-row press" + (i === sel ? " sel" : "")} disabled={p.stockActual <= 0} onClick={() => agregar(p)}>
-              <b>{p.nombre}{p.esPesable && <span className="pill cli-badge">por {cantTxt(p, 1).replace(/^1 /, "")}</span>}</b>
+              <b>{p.nombre}{p.esPesable && <span className="pill cli-badge">por {cantTxt(p, 1).replace(/^1 /, "")}</span>}{bloquesDe(p.id).length > 0 && <> <span className="blq-tag">+ {bloquesDe(p.id).map((b) => b.nombre).join(" / ")}</span></>}</b>
               <small>{p.stockActual <= 0 ? "Agotado" : "Hay " + cantTxt(p, p.stockActual)}</small>
               <span className="t">$ {money(p.precioUsd)}{p.esPesable ? " / " + cantTxt(p, 1).replace(/^1 /, "") : ""}</span>
             </button>
@@ -431,6 +456,8 @@ function FiarProductos({ cliente: c, onHecho }: { cliente: ClienteFiado; onHecho
         {err && <p className="pinmsg err">{err}</p>}
       </div>
       <div className="modal-foot"><button className="btn primary big press" disabled={!lineas.length || pasa || enviando || !c.activo || (plan != null && !plan.ok)} onClick={fiar}>{enviando ? "Guardando…" : lineas.length ? "Anotar a crédito $ " + money(total) : "Agrega productos"}</button></div>
+      {elegir && <ElegirBloque producto={elegir} bloques={bloquesDe(elegir.id)} onClose={() => setElegir(null)}
+        onElegir={(b) => { const p = elegir; setElegir(null); if (b) agregarBloque(p, b); else agregarSuelto(p); }} />}
       {pesar && <CantidadPesable producto={pesar.p} tasa={tasa} inicial={pesar.inicial} onClose={() => setPesar(null)}
         onOk={(cant) => { fijar(pesar.p, cant); setPesar(null); setQ(""); setSel(0); }} />}
     </>

@@ -38,8 +38,8 @@ public class SuperAdmin {
     @Column(nullable = false)
     private boolean activo = true;
 
-    /** Secreto TOTP (Base32) de la verificación en dos pasos; null si nunca se configuró. */
-    @Column(name = "totp_secreto", length = 64)
+    /** Secreto TOTP (Base32) CIFRADO con CifradoService ("v1:..."); null si nunca se configuró. */
+    @Column(name = "totp_secreto", length = 200)
     private String totpSecreto;
 
     @Column(name = "totp_activo", nullable = false)

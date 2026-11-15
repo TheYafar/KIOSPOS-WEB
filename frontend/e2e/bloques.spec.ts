@@ -84,3 +84,22 @@ test("no deja elegir un bloque si no alcanza la existencia", async ({ page }) =>
   await expect(bulto).toBeDisabled();
   await expect(bulto).toContainText("no alcanza la existencia");
 });
+
+test("dar a crédito desde el perfil también por caja o media caja (y por el código de la caja)", async ({ page }) => {
+  const st: Estado = { turnoAbierto: false, bloques };
+  await preparar(page, st, { "kioskpos.sesion": sesionDueno });
+  await ir(page);
+  await page.keyboard.press("Alt+5");
+  await page.locator(".cli-row", { hasText: "José Rojas" }).click();
+  await page.getByRole("tab", { name: "Dar a crédito" }).click();
+  const buscar = page.getByLabel("Buscar producto para crédito");
+  await buscar.fill("coca");
+  await expect(page.locator(".fiar-res .blq-tag")).toContainText("Caja / Media caja");
+  await page.locator(".fiar-res").getByText("Coca-Cola 2L").click();
+  const ops = page.getByRole("listbox", { name: "Cómo se vende" });
+  await ops.getByRole("option", { name: /Media caja/ }).click();             // 1 media caja $5
+  await buscar.fill("CAJA-COCA");
+  await page.keyboard.press("Enter");                                          // 1 caja $9,50 por el código
+  await page.getByRole("button", { name: "Anotar a crédito $ 14,50" }).click();
+  expect(st.fiado).toMatchObject({ id: 2, items: [{ productoId: 2, cantidad: 1, presentacionId: 8 }, { productoId: 2, cantidad: 1, presentacionId: 7 }] });
+});

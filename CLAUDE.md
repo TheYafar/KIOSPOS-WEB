@@ -389,7 +389,7 @@ el alta/venta/login (try/catch + log).
   `POST /api/admin/negocios/{id}/enlace-clave` y lo manda por WhatsApp (botón "Clave" en el panel).
 - **2FA del super admin** (TOTP RFC 6238, solo JDK: `seguridad/Totp`): `GET /api/admin/2fa`,
   `POST …/2fa/iniciar|activar|desactivar`; el login responde 401 `{requiere2fa:true}` si falta el código.
-  QR generado en el navegador (`qrcode-generator`). Pendiente: cifrar `totp_secreto` en reposo.
+  QR generado en el navegador (`qrcode-generator`). `totp_secreto` va cifrado en reposo (§44).
 - **Rotación JWT:** `KIOSKPOS_JWT_SECRET_ANTERIOR` se acepta (no firma) durante la rotación.
 - **Operación:** `ops/vps-inicial.sh` (ufw, fail2ban, parches, swap, Docker, cron), `ops/respaldo.sh`
   (pg_dump diario, 14 días, copia off-site con rclone), `ops/restaurar.sh`, `db/init/02-app-password.sh`
@@ -571,8 +571,7 @@ el alta/venta/login (try/catch + log).
   Caja/Media caja/Bulto/Paquete), y en la Caja tocar un producto con bloques abre "¿Cómo se lo
   lleva?" (teclas 1..n); el código de barras de un bloque lo agrega directo. Copia local `kp_bloques` para vender
   sin internet. Prueba: `PresentacionVentaTest` (CI) + `e2e/bloques.spec.ts`, `e2e/factura.spec.ts`.
-- **Pendiente:** "Dar a crédito" desde el perfil del cliente todavía vende solo por unidad (la venta normal con
-  crédito sí admite bloques).
+- "Dar a crédito" desde el perfil también vende por bloques (§44).
 
 ## 28. Ticket con formato Cocoa + tickets de cierre del punto
 
@@ -732,7 +731,7 @@ el alta/venta/login (try/catch + log).
   `max-por-dia` (300), apagable con `KIOSKPOS_DEMO_ABIERTA=false`. `DemoGuard`: en demo no se crean cuentas con
   correo ni se reportan pagos ni códigos; el panel admin no lista demos. PWA: `src/demo.ts` (`kp_demo`) y
   `screens/DemoBanner.tsx` (Ver como dueño / Vender como cajera / Crear mi cuenta gratis / Preguntar / Salir).
-- **Pendiente:** limpieza periódica de las demos vencidas (hoy quedan en la base, ocultas e inaccesibles).
+- Las demos vencidas se borran solas (§44).
 - Pruebas: `RecuperacionTest`, `DemoTest`, `RegistroPublicoTest` (CI); `e2e/lanzamiento.spec.ts` (6) + registro y
   seguridad actualizadas. Verificado contra Postgres real.
 
@@ -857,3 +856,26 @@ el alta/venta/login (try/catch + log).
   negocio y devuelve vacío. `AvisoController.avisos` lleva `@Transactional(readOnly = true)`.
 - Pruebas: `TurnoDeOtraCajaTest`, `CompraDevolucionTest` (marca de la venta de cola), `e2e/revisar.spec.ts`; verificado
   contra Postgres real (cajero → reportes 403, Luis en Caja 2 no ve ni cierra el turno de Ana, venta de cola marcada y revisada).
+
+## 44. Pendientes cerrados: crédito por bloques, limpieza de demos, 2FA cifrado e interfaz
+
+- **Dar a crédito por bloques** (Crédito → cliente → "Dar a crédito", `Clientes.tsx FiarProductos`): un producto con
+  bloques abre "¿Cómo se lo lleva?" (`ElegirBloque`, igual que la Caja) y el código de barras de un bloque lo agrega
+  directo; se manda `items[].presentacionId` (el backend `fiarDesdeLibreta` ya lo aceptaba). Prueba: `e2e/bloques.spec.ts`.
+- **Limpieza de demos** (`demo/LimpiezaDemoService`, `@EnableScheduling`): cada 6 h (`kioskpos.demo.limpieza-inicio`
+  PT10M tras arrancar) borra los negocios `es_demo` creados hace más de `kioskpos.demo.borrar-tras-horas` (48, mínimo 25).
+  Cada demo en su transacción con SU NegocioContext (RLS), revisando `es_demo` antes; tablas de hijas a padres
+  (`ORDEN`; las tablas nuevas con `negocio_id` se borran primero). Verificado contra Postgres real (15 vencidas borradas,
+  demos recientes y negocios reales intactos).
+- **2FA cifrado** (`seguridad/CifradoService`, AES-256-GCM, `v1:` + Base64; V34 `totp_secreto` VARCHAR(200)): clave de
+  `KIOSKPOS_CIFRADO_CLAVE` (en `.env.example` y `docker-compose.prod.yml`; si falta, se deriva del secreto JWT con aviso
+  en el log). Un secreto viejo en texto plano se lee y se cifra al entrar. **No cambiar la clave** después (habría que
+  configurar la 2FA de nuevo). Prueba `CifradoServiceTest`; verificado contra Postgres real.
+- **Mensajes de error claros** (`api.ts`): `parse` ya no revienta con respuestas HTML (proxy caído) y `mensajeServidor`
+  cambia los textos en inglés de Spring ("Internal Server Error", "Bad Request"…) por mensajes en español según el código;
+  sin internet, `fetch` a nuestro servidor dice "Sin conexión con el servidor…" en vez de "Failed to fetch". Prueba
+  `mensajes.test.ts`.
+- **Teléfono** (`styles.css`, `max-width:639px`): el saludo va en una línea con las pastillas debajo (antes 3 líneas), y en
+  la Caja el buscador ocupa todo el ancho con Recarga/Avance debajo. Recorrido con capturas (dueño y cajera, teléfono y PC)
+  sin desbordes de página.
+- **Flyer** (artifact "Flyer KioskPOS"): precio $15/mes + $4 por caja extra.

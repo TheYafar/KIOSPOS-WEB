@@ -75,6 +75,9 @@ kioskpos:
   login:
     max-intentos: ${KIOSKPOS_LOGIN_MAX_INTENTOS:5}
     bloqueo-minutos: ${KIOSKPOS_LOGIN_BLOQUEO_MINUTOS:15}
+  # Cifrado en reposo (secreto TOTP del super admin). Definir una vez y no cambiarla.
+  cifrado:
+    clave: ${KIOSKPOS_CIFRADO_CLAVE:}
   jwt:
     # En dev hay un secreto por defecto; en producción SIEMPRE via variable de entorno
     # KIOSKPOS_JWT_SECRET (>= 32 bytes). Firmar los tokens: el servidor es la autoridad.
