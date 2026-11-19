@@ -75,7 +75,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/inventario/**").hasAnyRole("DUENO", "ENCARGADO")
                         .requestMatchers(HttpMethod.DELETE, "/api/inventario/**").hasAnyRole("DUENO", "ENCARGADO")
                         .anyRequest().authenticated())
-                .addFilterBefore(new JwtAuthFilter(jwtService, sesiones), UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(new JwtAuthFilter(jwtService, sesiones), UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(new SoloLecturaSoporteFilter(), JwtAuthFilter.class);
         return http.build();
     }
 }

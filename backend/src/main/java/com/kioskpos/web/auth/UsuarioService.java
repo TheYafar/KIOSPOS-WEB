@@ -54,8 +54,8 @@ public class UsuarioService {
         exigirTexto(nombreCompleto, "El nombre completo es obligatorio");
         exigirTexto(email, "El correo es obligatorio");
         exigirTexto(password, "La contraseña es obligatoria");
-        if (password.trim().length() < 6) {
-            throw new IllegalArgumentException("La contraseña debe tener al menos 6 caracteres");
+        if (password.trim().length() < 8) {
+            throw new IllegalArgumentException("La contraseña debe tener al menos 8 caracteres");
         }
         String correo = email.trim().toLowerCase();
         if (cuentaLoginRepository.existsByEmail(correo)) {
@@ -139,6 +139,26 @@ public class UsuarioService {
     }
 
     /**
+     * Quién gestiona a quién: el dueño, a todos (Soporte solo se puede desactivar); el encargado,
+     * solo a los cajeros. Así un encargado no puede crear un dueño ni cambiarle la clave al dueño.
+     */
+    public void exigirPuedeGestionar(com.kioskpos.web.auth.security.KioskPrincipal actor, RolUsuario objetivo) {
+        if (actor == null) {
+            throw new org.springframework.security.access.AccessDeniedException("Sin sesión");
+        }
+        if (actor.rol() == RolUsuario.DUENO) return;
+        if (actor.rol() == RolUsuario.ENCARGADO && objetivo == RolUsuario.CAJERO) return;
+        throw new org.springframework.security.access.AccessDeniedException("Solo el dueño puede gestionar dueños, encargados y Soporte");
+    }
+
+    @Transactional(readOnly = true)
+    public void exigirPuedeGestionar(com.kioskpos.web.auth.security.KioskPrincipal actor, Long usuarioId) {
+        Usuario u = usuarioRepository.findById(usuarioId)
+                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado"));
+        exigirPuedeGestionar(actor, u.getRol());
+    }
+
+    /**
      * Desactiva un usuario. No permite quedarse sin ningún DUENO activo (regla
      * portada del escritorio: nunca dejar el negocio sin dueño que pueda entrar).
      */
@@ -177,8 +197,8 @@ public class UsuarioService {
                 u.setPinHash(passwordEncoder.encode(pin.trim()));
             }
         } else if (password != null && !password.trim().isEmpty()) {
-            if (password.trim().length() < 6) {
-                throw new IllegalArgumentException("La contraseña debe tener al menos 6 caracteres");
+            if (password.trim().length() < 8) {
+                throw new IllegalArgumentException("La contraseña debe tener al menos 8 caracteres");
             }
             CuentaLogin cuenta = cuentaLoginRepository.findByUsuarioId(id)
                     .orElseThrow(() -> new IllegalArgumentException("Ese usuario no tiene cuenta de correo"));

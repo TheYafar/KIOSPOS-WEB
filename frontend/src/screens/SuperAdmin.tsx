@@ -239,7 +239,7 @@ function FormNegocio({ onClose, onSaved, onErr }: { onClose: () => void; onSaved
   const [horarios, setHorarios] = useState("");
   const [plan, setPlan] = useState({ plan: "BASICO", cajas: 1 });
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
-  const ok = f.nombreNegocio.trim() && f.nombreDueno.trim() && f.email.trim() && f.password.length >= 6;
+  const ok = f.nombreNegocio.trim() && f.nombreDueno.trim() && f.email.trim() && f.password.length >= 8;
   const guardar = async () => {
     try {
       await adminCrearNegocio({

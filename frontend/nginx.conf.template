@@ -1,7 +1,36 @@
+# No decir la versión de nginx.
+server_tokens off;
+
+# Límite de intentos por IP para entrar / registrarse / recuperar clave (además del bloqueo por cuenta
+# del backend): 30 por minuto con ráfagas (muchas bodegas comparten IP por el CGNAT de las operadoras). Frena a quien prueba claves de muchas cuentas.
+limit_req_zone $binary_remote_addr zone=kp_auth:10m rate=30r/m;
+# Resto de la API: generoso (una caja cobra rápido), solo para cortar abusos.
+limit_req_zone $binary_remote_addr zone=kp_api:10m rate=30r/s;
+limit_req_status 429;
+
 server {
   listen ${PORT};
   server_name _;
   root /usr/share/nginx/html;
+
+  # IP real del cliente: delante va Caddy (o el proxy de Railway) en la red privada. Sin esto todos
+  # los clientes salían con la IP del proxy y los límites por IP (registro, demo) eran de TODOS a la vez.
+  set_real_ip_from 10.0.0.0/8;
+  set_real_ip_from 172.16.0.0/12;
+  set_real_ip_from 192.168.0.0/16;
+  set_real_ip_from 100.64.0.0/10;
+  set_real_ip_from 127.0.0.1;
+  real_ip_header X-Forwarded-For;
+  real_ip_recursive on;
+
+  # Fotos de facturas en base64 (hasta ~1600 px) caben de sobra; nada más grande.
+  client_max_body_size 6m;
+
+  include /etc/nginx/kp-seguridad.conf;
+
+  # Archivos ocultos (.env, .git…) y rutas de herramientas: 404 de verdad, no la app.
+  location ~ /\. { return 404; }
+  location ~ ^/(actuator|v3|swagger|swagger-ui)(/|$|\.) { return 404; }
 
   # Resuelve BACKEND_HOST en cada petición (no solo al arrancar nginx), con el DNS
   # real del contenedor (Docker embebido en local, el de Railway en la nube) — así si
@@ -11,12 +40,23 @@ server {
   # La API va al backend. BACKEND_HOST por defecto es "backend:8080" (nombre del
   # servicio en docker-compose); en Railway se pone al nombre/puerto de ESE servicio
   # (ver RAILWAY.md).
-  location /api/ {
+  location ~ ^/api/(auth|admin/login)(/|$) {
+    limit_req zone=kp_auth burst=20 nodelay;
     set $backend "${BACKEND_HOST}";
     proxy_pass http://$backend;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
+
+  location /api/ {
+    limit_req zone=kp_api burst=100 nodelay;
+    set $backend "${BACKEND_HOST}";
+    proxy_pass http://$backend;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
   }
 
@@ -27,7 +67,7 @@ server {
   }
 
   # PWA: el service worker no se cachea para que siempre tome la última versión.
-  location = /sw.js { add_header Cache-Control "no-cache"; }
+  location = /sw.js { add_header Cache-Control "no-cache"; include /etc/nginx/kp-seguridad.conf; }
 
   # SPA: cualquier ruta cae en index.html.
   location / {

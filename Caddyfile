@@ -5,5 +5,8 @@
 # este servidor y que los puertos 80 y 443 estén abiertos.
 {$DOMAIN:kiospos.duckdns.org} {
 	encode gzip
+	# El navegador solo usará HTTPS con este dominio durante un año (evita que lo bajen a http).
+	header Strict-Transport-Security "max-age=31536000"
+	# Caddy no confía en un X-Forwarded-For que mande el cliente: lo pone con su IP real.
 	reverse_proxy frontend:80
 }

@@ -894,3 +894,27 @@ el alta/venta/login (try/catch + log).
   internet (5 s) se deja pasar para que la caja cobre con la cola.
 - Saludo "Buenas noches" también de 12 a 5 a. m. (antes decía "Buenos días").
 - Pruebas: `e2e/entrada.spec.ts` (5); verificado contra Postgres real (`/api/sesion` 200, sin token/roto/cajera eliminada → 401).
+
+## 46. Auditoría de seguridad (SQL, manipulación de la API y navegador)
+
+- **SQL:** todo con parámetros (JPA/derivadas/`?`); el único texto armado es `LimpiezaDemoService` con nombres de tablas
+  del catálogo (`[a-z_]+`). Probado contra la base real con `' OR '1'='1`, `DROP TABLE`, `UNION SELECT`: 0 resultados, nada roto.
+- **Hueco 1 (corregido): el encargado subía de rango.** `POST/PUT/DELETE /api/usuarios` dejaban a un ENCARGADO crear un
+  DUEÑO, cambiarle la clave al dueño o borrarlo. Ahora `UsuarioService.exigirPuedeGestionar`: el dueño gestiona a
+  todos, el encargado solo cajeros; Soporte/Super admin no se crean por API; nadie se borra a sí mismo. Clave mínima 8
+  (antes 6 al crear/editar).
+- **Hueco 2 (corregido): Soporte no era de solo lectura** (la doc lo decía, el código no). `SoloLecturaSoporteFilter`
+  (después de `JwtAuthFilter`): rol SOPORTE + método que no sea GET/HEAD/OPTIONS → 403.
+- **Hueco 3 (corregido): todas las IP salían iguales.** nginx mandaba al backend la IP de Caddy, así los límites por IP
+  (registro, demo) eran compartidos por todos. `nginx.conf.template`: `set_real_ip_from` redes privadas +
+  `real_ip_header X-Forwarded-For` + `real_ip_recursive on` (Caddy no confía en el XFF del cliente).
+- **nginx:** `server_tokens off`; límite por IP en `/api/auth/*` y `/api/admin/login` (30/min, ráfaga 20 — hay CGNAT) y en
+  `/api/*` (30/s, ráfaga 100) → 429; `client_max_body_size 6m`; `/.algo`, `/actuator/*` (menos `/actuator/health`), `/v3`,
+  `/swagger*` → 404 (antes devolvían la app con 200). Cabeceras en `nginx-seguridad.conf` (copiado como
+  `/etc/nginx/kp-seguridad.conf`): CSP (solo código propio, Google Fonts, Conector en 127.0.0.1:9010), X-Frame-Options
+  DENY, nosniff, Referrer-Policy, Permissions-Policy, COOP. Caddy: HSTS 1 año.
+- **Resistió sin cambios:** precio/tasa/pago manipulados en una venta en vivo → 400; `negocioId` en el cuerpo se ignora;
+  ventas/clientes de otro negocio → no se ven (RLS); JWT con rol cambiado o `alg: none` → 401; cajero en reportes,
+  configuración, usuarios, inventario, compras y admin → 403.
+- Pruebas: `PermisosEquipoTest`; nginx validado (`nginx -t`) y la app recorrida entera detrás de él con la CSP sin
+  errores; batería de ataques contra Postgres real (`/tmp/.../scratchpad/ataque.py`, `ataque2.py`).

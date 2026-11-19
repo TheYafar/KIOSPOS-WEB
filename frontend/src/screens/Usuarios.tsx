@@ -98,7 +98,7 @@ function FormUsuario({ onClose, onSaved, onErr }: { onClose: () => void; onSaved
   const [password, setPassword] = useState("");
   const [pin, setPin] = useState("");
   const esCajero = rol === "CAJERO";
-  const ok = nombre.trim() && (esCajero ? /^\d{4}$/.test(pin) : email.trim() && password.length >= 6);
+  const ok = nombre.trim() && (esCajero ? /^\d{4}$/.test(pin) : email.trim() && password.length >= 8);
   const guardar = async () => {
     try { await crearUsuario(esCajero ? { rol, nombreCompleto: nombre.trim(), pin } : { rol, nombreCompleto: nombre.trim(), email: email.trim(), password }); onSaved(); }
     catch (e) { onErr((e as Error).message); onClose(); }
@@ -132,7 +132,7 @@ function EditarUsuario({ usuario, onClose, onSaved, onErr }: { usuario: Usuario;
   const [nombre, setNombre] = useState(usuario.nombreCompleto);
   const [pin, setPin] = useState("");
   const [password, setPassword] = useState("");
-  const ok = nombre.trim() && (!pin || /^\d{4}$/.test(pin)) && (!password || password.length >= 6);
+  const ok = nombre.trim() && (!pin || /^\d{4}$/.test(pin)) && (!password || password.length >= 8);
   const guardar = async () => {
     try {
       await editarUsuario(usuario.id, { nombreCompleto: nombre.trim(), ...(esCajero ? (pin ? { pin } : {}) : (password ? { password } : {})) });

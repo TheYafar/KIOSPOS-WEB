@@ -27,7 +27,12 @@ public class UsuarioController {
     }
 
     @PostMapping
-    public UsuarioResponse crear(@RequestBody CrearUsuarioRequest req) {
+    public UsuarioResponse crear(@org.springframework.security.core.annotation.AuthenticationPrincipal com.kioskpos.web.auth.security.KioskPrincipal actor,
+                                 @RequestBody CrearUsuarioRequest req) {
+        if (req.rol() == RolUsuario.SOPORTE || req.rol() == RolUsuario.SUPER_ADMIN) {
+            throw new IllegalArgumentException("Ese tipo de usuario no se crea desde aquí");
+        }
+        usuarioService.exigirPuedeGestionar(actor, req.rol());
         Usuario u = req.rol() == RolUsuario.CAJERO
                 ? usuarioService.crearCajero(req.nombreCompleto(), req.pin())
                 : usuarioService.crearConCorreo(req.nombreCompleto(), req.rol(), req.email(), req.password());
@@ -40,12 +45,19 @@ public class UsuarioController {
     }
 
     @PutMapping("/{id}")
-    public UsuarioResponse editar(@PathVariable Long id, @RequestBody EditarUsuarioRequest req) {
+    public UsuarioResponse editar(@org.springframework.security.core.annotation.AuthenticationPrincipal com.kioskpos.web.auth.security.KioskPrincipal actor,
+                                  @PathVariable Long id, @RequestBody EditarUsuarioRequest req) {
+        usuarioService.exigirPuedeGestionar(actor, id);
         return UsuarioResponse.de(usuarioService.editar(id, req.nombreCompleto(), req.pin(), req.password()));
     }
 
     @DeleteMapping("/{id}")
-    public Map<String, Object> borrar(@PathVariable Long id) {
+    public Map<String, Object> borrar(@org.springframework.security.core.annotation.AuthenticationPrincipal com.kioskpos.web.auth.security.KioskPrincipal actor,
+                                      @PathVariable Long id) {
+        if (actor != null && id.equals(actor.usuarioId())) {
+            throw new IllegalArgumentException("No puedes eliminar tu propio usuario");
+        }
+        usuarioService.exigirPuedeGestionar(actor, id);
         usuarioService.borrar(id);
         return Map.of("borrado", true);
     }
