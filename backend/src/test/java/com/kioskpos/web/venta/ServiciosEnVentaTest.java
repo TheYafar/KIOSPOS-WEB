@@ -28,6 +28,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Recargas y avances se cobran junto con los productos, en una sola cuenta, sin descuadrar la caja. */
 @SpringBootTest
@@ -45,6 +46,7 @@ class ServiciosEnVentaTest extends PostgresRlsTestBase {
     @Autowired private RecargaRepository recargaRepository;
     @Autowired private TrabajadorSyncService trabajadorSync;
     @Autowired private ClienteService clienteService;
+    @Autowired private TransactionTemplate tx;
 
     @AfterEach
     void limpiar() {
@@ -121,7 +123,8 @@ class ServiciosEnVentaTest extends PostgresRlsTestBase {
         en(m.negocioId(), () -> devolucionService.anular(m.caja(), v.getId(), "Error"));
         assertThat(esperado(m, "PUNTO")).isEqualByComparingTo("0.00");
         assertThat(esperado(m, "EFECTIVO_BS")).isEqualByComparingTo("2000.00");
-        assertThat(en(m.negocioId(), () -> recargaRepository.findByVentaId(v.getId())).get(0).isAnulada()).isTrue();
+        // Las consultas del repositorio no abren transacción solas; sin ella RLS no recibe el negocio (§43).
+        assertThat(en(m.negocioId(), () -> tx.execute(st -> recargaRepository.findByVentaId(v.getId()))).get(0).isAnulada()).isTrue();
     }
 
     @Test
