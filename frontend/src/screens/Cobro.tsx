@@ -165,7 +165,7 @@ export function Cobro({ total, totalBs, tasa, err, onBack, onConfirm }: {
           referencia: (f.n + (f.sim ? " " + f.sim + " " + money(unidades(f)) : "")).slice(0, 100) }
       : { metodo: f.id as PagoCobro["metodo"], moneda: f.moneda, montoOriginal: Math.round((montos[f.id] || 0) * 100) / 100,
           ...(f.id === "PAGO_MOVIL" && ref ? { referencia: ref } : {}) });
-    const payLine = usados.map((f) => f.n + " " + fmtF(f, unidades(f)) + (f.id === "PAGO_MOVIL" && ref ? " ref. " + ref : f.id === "FIADO" && cliente ? " (" + cliente.nombre + ")" : "")).join(" + ");
+    const payLine = usados.map((f) => f.n.replace(/ (\$|Bs)$/, "") + " " + fmtF(f, unidades(f)) + (f.id === "PAGO_MOVIL" && ref ? " ref. " + ref : f.id === "FIADO" && cliente ? " (" + cliente.nombre + ")" : "")).join(" + ");
     const change = hayVuelto ? entregaTxt : "";
     onConfirm(pagos, {
       payLine, change, changeNote: change ? "El vuelto sale del efectivo" : "", vueltoUsd: e.vueltoUsd, vueltoBs: e.vueltoBs,
