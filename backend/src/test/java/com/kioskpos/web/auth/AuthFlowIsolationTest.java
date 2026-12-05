@@ -123,7 +123,8 @@ class AuthFlowIsolationTest extends PostgresRlsTestBase {
         try {
             NegocioContext.set(cocoa.negocioId());
             assertThat(usuarioService.listar()).extracting(Usuario::getNombreCompleto)
-                    .containsExactlyInAnyOrder("Uriel", "Ana");
+                    // Al registrar un negocio se crea también la cuenta visible de Soporte (CLAUDE.md §4).
+                    .containsExactlyInAnyOrder("Uriel", "Soporte Técnico", "Ana");
         } finally {
             NegocioContext.clear();
         }
@@ -131,7 +132,7 @@ class AuthFlowIsolationTest extends PostgresRlsTestBase {
         try {
             NegocioContext.set(esquina.negocioId());
             assertThat(usuarioService.listar()).extracting(Usuario::getNombreCompleto)
-                    .containsExactly("Pedro");
+                    .containsExactlyInAnyOrder("Pedro", "Soporte Técnico");
         } finally {
             NegocioContext.clear();
         }
